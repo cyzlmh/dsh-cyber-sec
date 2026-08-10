@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+lib/
+dist/
+
+# Runtime artifacts
+.sessions/
+.sessions2/
+evidence/
+*.log
+
+# Secrets
+.env
+.env.*
+authorization.json
+*.authorization.json
+
+# OS
+.DS_Store
+
+# 探针会话产物
+probe/.sessions*/

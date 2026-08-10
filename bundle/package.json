@@ -1,0 +1,22 @@
+{
+  "name": "@dsh-cyber-sec/bundle",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "cyber-sec profile bundle: container bash backend + evidence domain + bundled skills + 7 specialist delegations over dsh-base/dsh-headless",
+  "type": "module",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "cordis.patch.yml"
+  ],
+  "peerDependencies": {
+    "@dsh-cyber-sec/plugins": "0.0.1",
+    "@deepseek-ai/dsh-code-runtime-worker": "*",
+    "@deepseek-ai/dsh-headless": "*",
+    "@deepseek-ai/dsh-tool-subagent": "*"
+  }
+}

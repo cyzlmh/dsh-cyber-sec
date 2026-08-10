@@ -1,0 +1,73 @@
+# 网络侦察
+nmap
+masscan
+rustscan
+amass
+subfinder
+arp-scan
+nbtscan
+fierce
+dnsenum
+# Web 扫描与枚举
+ffuf
+gobuster
+feroxbuster
+dirsearch
+nikto
+wpscan
+wafw00f
+httpx
+katana
+gau
+waybackurls
+arjun
+paramspider
+x8
+jaeles
+dalfox
+xsser
+nuclei
+graphqlmap
+# 漏洞利用与爆破
+sqlmap
+hydra
+john
+hashcat
+hashpump
+metasploit-framework
+netexec
+smbmap
+enum4linux-ng
+responder
+bloodhound.py
+python3-impacket
+dotdotpwn
+jwt-tool
+# 二进制与取证
+binwalk
+foremost
+exiftool
+steghide
+zsteg
+xxd
+binutils
+gdb
+radare2
+ropper
+ropgadget
+checksec
+pwninit
+volatility3
+# 云与容器安全
+trivy
+kube-bench
+kube-hunter
+prowler
+scoutsuite
+checkov
+terrascan
+cloudmapper
+spectral
+# 杂项
+peass-ng
+seclists

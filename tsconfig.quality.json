@@ -1,0 +1,39 @@
+{
+  "extends": "../test-cyzlmh/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "typeRoots": [
+      "../test-cyzlmh/node_modules/.pnpm/@types+node@22.20.0/node_modules/@types"
+    ],
+    "paths": {
+      "cordis": ["../test-cyzlmh/vendor/cordis/lib/types"],
+      "cosmokit": ["../test-cyzlmh/vendor/cosmokit/lib/types"],
+      "schemastery": ["../test-cyzlmh/vendor/schemastery/lib/types"],
+      "@deepseek-ai/dsh-*": [
+        "../test-cyzlmh/packages/core/*/lib/types",
+        "../test-cyzlmh/packages/bash/*/lib/types",
+        "../test-cyzlmh/packages/code-runtime/*/lib/types",
+        "../test-cyzlmh/packages/compact/*/lib/types",
+        "../test-cyzlmh/packages/credentials/*/lib/types",
+        "../test-cyzlmh/packages/fs/*/lib/types",
+        "../test-cyzlmh/packages/interaction/*/lib/types",
+        "../test-cyzlmh/packages/llm/*/lib/types",
+        "../test-cyzlmh/packages/sandbox/*/lib/types",
+        "../test-cyzlmh/packages/session/*/lib/types",
+        "../test-cyzlmh/packages/skill/*/lib/types",
+        "../test-cyzlmh/packages/subagent/*/lib/types",
+        "../test-cyzlmh/packages/tasks/*/lib/types",
+        "../test-cyzlmh/packages/web/*/lib/types",
+        "../test-cyzlmh/packages/workflow/*/lib/types"
+      ]
+    }
+  },
+  "include": [
+    "plugins/**/*.ts"
+  ]
+}

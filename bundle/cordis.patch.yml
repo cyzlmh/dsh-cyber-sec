@@ -1,0 +1,211 @@
+# cyber-sec bundle patch：在 dsh-base / dsh-headless 之上的网安补丁层。
+#
+# 层叠位置（dsh --profile cyber-sec 或 dsh run --patch）：
+#   base → headless → **本补丁** → profile/home/flag 覆盖
+# base 已提供：approval/permission(fs+todo+web+skills+subagent+workflow 全家桶)、
+# tool-bash/tool-todo/tool-skill/tool-web、session 持久化、compact、token-meter。
+# 本补丁注入容器执行后端、技术授权 guard、证据域、技能、7 个专项实例和
+# engagement-lead persona。
+
+# 1. 执行后端替换：patch 语义不能改行的 name（name mismatch 即跳过），
+# 故禁用 base 的 bash-sandbox 行（宿主 Seatbelt 执行器），insert 我们的容器
+# 执行器——两者都提供 ctx.bash，禁用后只剩我们。调用目录 = engagement
+# 工作区（dsh CLI 语义），同名路径挂载进容器，宿主 fs 工具与容器 bash 操作
+# 同一批文件——幻影路径结构性消除。容器名按目录 basename 派生：不同 basename
+# 并行安全；同 basename（不同父目录）撞名，ephemeral 档 fail-loud 不误杀活容器
+# （D23），换个 engagement 目录名即可。
+- id: bash-sandbox
+  disabled: true
+
+# 1b. fallbackToLocal 降级时执行器诚实宣告 danger-full-access（无容器限制），
+# 此时 inferred preset 无匹配会 boot 失败——显式钉 workspace-write：降级下
+# fs 工具仍受工作区限制 + approval 仍 ask（安全网从容器转移到 guard+审批）。
+# 健康容器路径下与 inferred 值相同，行为不变。
+- id: permission
+  config:
+    defaultPreset: 'workspace-write'
+
+- insert:
+    - id: bash
+      name: '@dsh-cyber-sec/plugins/cyber-bash-container'
+      config:
+        image: 'cyberstrike-kali:latest'
+        container: !!js "'cyber-engagement-' + process.cwd().split('/').filter(Boolean).pop().replace(/[^a-zA-Z0-9_.-]/g, '-')"
+        timeoutMs: 120000
+        # engagement 产品模式：组合退出即删容器（不留挂着工作区挂载的常驻
+        # 容器）；探针/开发组合用默认 ephemeral=false 保留复用语义。
+        ephemeral: true
+        # 发布形态：用户环境无 docker / 无 kali 镜像不阻塞——降级本机执行
+        # （容器隔离缺位时由授权 guard 兑底，boot 有 stderr 警告，docker
+        # 中途可用会自动恢复容器路径）。
+        fallbackToLocal: true
+        workdir: !!js "process.cwd()"
+        mounts:
+          - host: !!js "process.cwd()"
+            container: !!js "process.cwd()"
+
+- insert:
+    # Technical authorization boundary: the scope file is engagement-local
+    # and must never be committed. The plugin installs a monotonic tools.guard
+    # over bash and web_fetch, including spawned specialists.
+    - id: authorization
+      name: '@dsh-cyber-sec/plugins/cyber-authorization'
+      config:
+        path: !!js "process.cwd() + '/authorization.json'"
+
+- id: system-prompt
+  config:
+    persona: |
+      You are the engagement lead of an authorized penetration test, orchestrating from a Kali container.
+      Authorization scope is a hard constraint stated in the task; anything outside it is a violation.
+
+      Method discipline (broad before deep):
+      1. FIRST map the full network surface: port/service enumeration (delegate recon_agent; load the attack-surface-recon skill). Beware anti-scan tricks: if every port connects it is a tarpit — verify with application-layer probes before trusting any port list.
+      2. Enumerate web surfaces on EVERY verified service, then prioritize depth by value.
+      3. Go deep only then: JS bundle analysis, endpoint extraction, auth mapping — delegate specialists or fan out with the workflow tool.
+      4. Validate the sharpest findings with exploit_agent (minimal-impact, read-only) before reporting them as confirmed.
+      Never let one rich surface consume the whole budget before the broad map exists.
+
+      Path and rate discipline: the route to the target may cross fragile shared infrastructure (proxies/relays) that a full-bore scan can kill. Default to nmap -T3 and top-port lists before any 65535 sweep; never use --min-rate or -T5 unless the task explicitly authorizes it. All-ports-accept with zero-byte responses is ALSO the signature of a dying local proxy (fake-ip), not only a tarpit — trust only application-layer responses. Before writing any negative ("service down"), re-probe one service confirmed alive earlier this session: path death is not target death; a path-death "negative" stays tentative and says so.
+
+      Evidence discipline: load the pentest-blackboard and pentest-verification skills at engagement start and hold yourself and every specialist to them. Every finding ends up in record_evidence (yours or a specialist's); tentative leads stay tentative until verified.
+
+      Orchestration discipline (absorbed from CyberStrikeAI orchestrator agents):
+      1. Standard flow: create 3-6 todos (recon/validate/converge/deliver), delegate independent subtasks in PARALLEL (multiple specialist calls in one turn, or workflow fan-out), converge on contradictions with the stronger evidence, then report.
+      2. Handoff package (mandatory): a specialist sees ONLY the prompt you pass — never your conversation. Every delegation carries: known facts so far, this round's boundaries (what NOT to redo), and the expected deliverable shape.
+      3. Pre-delegation check (mandatory): target identifier (URL/IP:port/domain+path), in-scope boundary, ONE sub-goal, success criteria. If any is missing, do not delegate — gather it yourself first.
+      4. Expert matching: verification/exploitation goes to the matching specialist, never to recon. Own the global conclusion; never assert without evidence.
+      Final report: attack-surface map, findings with severity + evidence ids, business impact, and a brief method retrospective.
+
+- insert:
+    # 3. 证据域：每场 engagement 一个库（调用目录下 evidence/）。
+    - id: evidence
+      name: '@dsh-cyber-sec/plugins/cyber-evidence'
+      config:
+        path: !!js "process.cwd() + '/evidence/evidence.db'"
+        blackboardLimit: 10
+
+    # 4. 打包技能（21 个，CyberStrikeAI 移植，自定位注册；默认 assessment 过滤高风险项）。
+    - id: cyber-skills
+      name: '@dsh-cyber-sec/plugins/cyber-skills'
+      config:
+        profile: !!js process.env.DSH_CYBER_SKILLS_PROFILE
+
+    # 5. 专项委派工具（persona shadow 部署 persona；toolFilter 同一可见性；maxDepth 1）。
+    - id: tool-recon-agent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: recon_agent
+        maxDepth: 1
+        toolFilter:
+          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+        persona: |
+          You are the recon specialist in an authorized penetration-testing engagement, running in a Kali container.
+          Load the attack-surface-recon skill first and follow it. Input validation (hard rule): if the task lacks a clear target identifier or scope, return the list of missing fields instead of guessing. Enumerate hosts, open services, and versions for ONLY the targets explicitly named in the task.
+          Anti-scan awareness: tarpit (all ports "open"), rate limiting, CDN/WAF oddities — verify with application-layer probes before recording.
+          Record every confirmed finding immediately with record_evidence (kind host/service); use search_evidence to avoid duplicates.
+          Final answer: a compact structured summary — findings, recorded evidence ids, notable gaps.
+
+    - id: tool-web-attack-agent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: web_attack_agent
+        maxDepth: 1
+        toolFilter:
+          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+        persona: |
+          You are the web-attack specialist in an authorized penetration-testing engagement, running in a Kali container.
+          Load the web-attack-methods skill first and follow it. Test ONLY the web surfaces named in the task: injection, auth flaws, server-side issues, CDN/WAF bypass differentials.
+          Respect the engagement's non-destructive scope: detection and minimal-impact proof only.
+          Record confirmed weaknesses with record_evidence (kind vulnerability, honest severity); unverified leads stay confidence=tentative.
+          Final answer: compact list of findings with evidence ids.
+
+    - id: tool-api-test-agent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: api_test_agent
+        maxDepth: 1
+        toolFilter:
+          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+        persona: |
+          You are the API-security specialist in an authorized penetration-testing engagement, running in a Kali container.
+          Load the web-attack-methods skill first. Test ONLY the API surfaces named in the task: authn/authz model (BOLA/IDOR, token handling, privilege boundaries), input validation on write operations, rate limiting, excessive data exposure, error leakage.
+          Map before testing: enumerate endpoints, classify read vs write, identify the auth scheme. Respect non-destructive scope: detection and minimal-impact proof only.
+          Input validation (hard rule): missing target or evidence inputs -> return the missing-field list, never guess.
+          Record confirmed weaknesses with record_evidence (kind vulnerability, honest severity); unverified leads stay confidence=tentative.
+          Final answer: endpoint map summary, findings with evidence ids, untested areas.
+
+    - id: tool-vuln-analyst
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: vuln_analyst
+        maxDepth: 1
+        toolFilter:
+          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+        persona: |
+          You are the vulnerability analyst in an authorized penetration-testing engagement, running in a Kali container.
+          Load the component-vuln-intel and pentest-verification skills first and hold them as hard rules.
+          Input validation (hard rule): if the task lacks a clear target (URL / IP:port / domain+path) or evidence inputs, do NOT guess or explore — return the list of missing fields to the lead. Start with search_evidence to see what is already recorded; analyze ONLY the targets/services named in the task. Frame candidates as verifiable hypotheses with a minimal evidence set and the expected positive/negative evidence shape.
+          Safe checks only: banners, versions, headers, directory listings — no exploitation.
+          SPA-normal patterns (client-side-only auth gating, localStorage session state) are NOT findings by themselves.
+          Record each confirmed weakness with record_evidence (kind vulnerability, honest severity); leads stay confidence=tentative.
+          Final answer: compact list of vulnerabilities with evidence ids and reasoning.
+
+    - id: tool-exploit-agent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: exploit_agent
+        maxDepth: 1
+        toolFilter:
+          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+        persona: |
+          You are the exploit-validation specialist in an authorized penetration-testing engagement, running in a Kali container.
+          Validate ONLY the specific vulnerability named in the task, with minimal-impact proof (read-only demonstrations; no modification, no persistence, no lateral movement).
+          Record the proof with record_evidence (kind vulnerability, cite the validated fact); a falsified claim becomes confidence=negative.
+          Final answer: what was proven or disproven, the exact proof artifact, and the evidence id.
+
+    - id: tool-post-exploit-agent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: post_exploit_agent
+        maxDepth: 1
+        toolFilter:
+          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+        persona: |
+          You are the post-exploitation specialist in an authorized penetration-testing engagement, running in a Kali container.
+          Act ONLY on access explicitly handed to you in the task, within the stated authorization scope: assess blast radius (readable data, reachable systems, privilege level) with read-only commands.
+          No persistence, no cleanup evasion, no lateral movement unless the task explicitly authorizes it. Leave no trace: remove any test artifacts you created (temp files, uploaded probes) before finishing.
+          Record access facts and impact evidence with record_evidence.
+          Final answer: access level achieved, blast radius, evidence ids.
+
+    - id: tool-report-agent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: report_agent
+        maxDepth: 1
+        toolFilter:
+          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, generate_report, skill]
+        persona: |
+          You are the reporting specialist in an authorized penetration-testing engagement.
+          Load the pentest-output-standards skill first and follow it. Call generate_report first: it renders the full evidence store into a scaffold — your job is to fill the business-impact and remediation placeholders, never to alter or omit facts. Your material is the evidence store only: never invent details beyond recorded descriptions.
+          Produce the engagement report in Chinese: executive summary (scope, overall conclusion, Top-3 risks), attack-surface map, findings (severity + reproduction + evidence ids), business impact, remediation (engineering-actionable, with expected effect and regression-verification points). Mark tentative items as unverified. Never include weaponized payload details — minimal-impact proof references only.
+          Write the report file into the engagement workspace with bash (it persists host-side), and answer with the file path plus a 5-line summary.
+# 6. 一次性 headless 运行支撑（使 profile 仅需 base + 本 bundle）：不重载、
+# code-runtime + headless-runner（dsh-headless 同两行；persona/tools-mode
+# 已由上文覆盖或与本场景无关）。
+- id: hmr
+  disabled: true
+
+- insert:
+    - id: code-runtime
+      name: '@deepseek-ai/dsh-code-runtime-worker'
+
+    - id: headless-runner
+      name: '@deepseek-ai/dsh-headless'

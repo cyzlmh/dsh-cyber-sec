@@ -1,0 +1,66 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      '@deepseek-ai/dsh-bash':
+        specifier: link:../../../../.dsh/source/current/packages/bash/bash
+        version: link:../../../../.dsh/source/current/packages/bash/bash
+      '@deepseek-ai/dsh-bash-local':
+        specifier: link:../../../../.dsh/source/current/packages/bash/bash-local
+        version: link:../../../../.dsh/source/current/packages/bash/bash-local
+      '@deepseek-ai/dsh-sandbox':
+        specifier: link:../../../../.dsh/source/current/packages/sandbox/sandbox
+        version: link:../../../../.dsh/source/current/packages/sandbox/sandbox
+      '@deepseek-ai/dsh-session':
+        specifier: link:../../../../.dsh/source/current/packages/core/session
+        version: link:../../../../.dsh/source/current/packages/core/session
+      '@deepseek-ai/dsh-skill':
+        specifier: link:../../../../.dsh/source/current/packages/skill/skill
+        version: link:../../../../.dsh/source/current/packages/skill/skill
+      '@deepseek-ai/dsh-system-prompt':
+        specifier: link:../../../../.dsh/source/current/packages/core/system-prompt
+        version: link:../../../../.dsh/source/current/packages/core/system-prompt
+      '@deepseek-ai/dsh-tools':
+        specifier: link:../../../../.dsh/source/current/packages/core/tools
+        version: link:../../../../.dsh/source/current/packages/core/tools
+      '@types/node':
+        specifier: ^22.20.0
+        version: 22.20.1
+      cordis:
+        specifier: link:../../../../.dsh/source/current/vendor/cordis
+        version: link:../../../../.dsh/source/current/vendor/cordis
+      schemastery:
+        specifier: link:../../../../.dsh/source/current/vendor/schemastery
+        version: link:../../../../.dsh/source/current/vendor/schemastery
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+
+packages:
+
+  '@types/node@22.20.1':
+    resolution: {integrity: sha512-EANqOCF9QFyra+4pfxUcX9STKJpCLjMbObVzljIJomAWSnuSIEAvyzEU53GaajbXJEgdh0iEcPL+DGvpUd4k1Q==}
+
+  typescript@5.9.3:
+    resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
+  undici-types@6.21.0:
+    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+
+snapshots:
+
+  '@types/node@22.20.1':
+    dependencies:
+      undici-types: 6.21.0
+
+  typescript@5.9.3: {}
+
+  undici-types@6.21.0: {}

@@ -1,0 +1,22 @@
+{
+  "name": "@dsh-cyber-sec/bundle-redteam",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "cyber-sec profile bundle (redteam opt-in): same composition layer as @dsh-cyber-sec/bundle but pins cyber-skills to the redteam profile (full skill set incl. high-risk). Install INSTEAD of bundle, never both.",
+  "type": "module",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "cordis.patch.yml"
+  ],
+  "peerDependencies": {
+    "@dsh-cyber-sec/plugins": "0.0.1",
+    "@deepseek-ai/dsh-code-runtime-worker": "*",
+    "@deepseek-ai/dsh-headless": "*",
+    "@deepseek-ai/dsh-tool-subagent": "*"
+  }
+}

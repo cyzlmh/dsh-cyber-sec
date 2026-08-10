@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "targets": [
+    {
+      "domain": "app.example.test",
+      "ports": [443],
+      "methods": ["GET", "POST"],
+      "paths": ["/api"]
+    }
+  ]
+}
