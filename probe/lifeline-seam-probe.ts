@@ -12,9 +12,8 @@
  * stdout events cannot fire) — readiness travels through the status file and
  * fresh `docker inspect` calls, both independent of the loop.
  *
- * Run from the dsh source repo (tsconfig paths resolve the dsh imports):
- *   cd <dsh-source>  # default: sibling dir ../test-cyzlmh (override with $DSH_SOURCE)
- *   node --import tsx/esm <this-repo>/probe/lifeline-seam-probe.ts
+ * Run（自包含：dsh 依赖解析到 plugins/node_modules，经 probe/tsconfig.json paths）：
+ *   cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/lifeline-seam-probe.ts
  *
  * Env: CYBER_IMAGE (default kalilinux/kali-rolling:latest — needs bash for the
  * exec path), CYBER_CONTAINER (default cyber-probe-lifeline).
@@ -46,7 +45,7 @@ function sleepMs(ms: number): void {
 
 if (process.env.CYBER_LIFELINE_HOST === '1') {
   // Host = dsh analog: boot the real plugin ephemeral, prove exec works, idle.
-  const { Context } = await import('cordis')
+  const { Context } = await import('@deepseek-ai/cordis')
   const { default: LocalSubprocessService } = await import('@deepseek-ai/dsh-subprocess-local')
   const { default: ContainerBashExecutor } = await import('../plugins/cyber-bash-container/index.ts')
   const ctx = new Context()

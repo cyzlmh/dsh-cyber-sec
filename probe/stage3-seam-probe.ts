@@ -13,15 +13,14 @@
  * 会话事件（evidence/record 随工具调用 append）在组合级探针验证
  * （seam 层无 agent，execute 走 agentless 路径跳过 append——这本身就是契约）。
  *
- * Run（dsh 仓库为 cwd，让 tsx 解析 dsh 包）：
- *   cd <dsh-source>  # default: sibling dir ../test-cyzlmh (override with $DSH_SOURCE)
- *   node --import tsx/esm <this-repo>/probe/stage3-seam-probe.ts
+ * Run（自包含：dsh 依赖解析到 plugins/node_modules，经 probe/tsconfig.json paths）：
+ *   cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/stage3-seam-probe.ts
  */
 
 import assert from 'node:assert/strict'
 import { renderReport } from '../plugins/cyber-evidence/index.ts'
 import { rmSync } from 'node:fs'
-import { Context } from 'cordis'
+import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRegistry from '@deepseek-ai/dsh-tools'
 import { CallId } from '@deepseek-ai/dsh-llm'

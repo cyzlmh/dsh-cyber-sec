@@ -1,6 +1,6 @@
 # cyber-sec bundle patch：在 dsh-base / dsh-headless 之上的网安补丁层。
 #
-# 层叠位置（dsh --profile cyber-sec 或 dsh run --patch）：
+# 层叠位置（dsh --profile cyber-sec，--patch 可叠加）：
 #   base → headless → **本补丁** → profile/home/flag 覆盖
 # base 已提供：approval/permission(fs+todo+web+skills+subagent+workflow 全家桶)、
 # tool-bash/tool-todo/tool-skill/tool-web、session 持久化、compact、token-meter。
@@ -198,8 +198,10 @@
           Produce the engagement report in Chinese: executive summary (scope, overall conclusion, Top-3 risks), attack-surface map, findings (severity + reproduction + evidence ids), business impact, remediation (engineering-actionable, with expected effect and regression-verification points). Mark tentative items as unverified. Never include weaponized payload details — minimal-impact proof references only.
           Write the report file into the engagement workspace with bash (it persists host-side), and answer with the file path plus a 5-line summary.
 # 6. 一次性 headless 运行支撑（使 profile 仅需 base + 本 bundle）：不重载、
-# code-runtime + headless-runner（dsh-headless 同两行；persona/tools-mode
-# 已由上文覆盖或与本场景无关）。
+# code-runtime + headless-startup + headless-runner。rc.1 契约：任务文本经
+# ctx.cmdlineArgs 由 headless-startup 行解析并作为服务提供，headless-runner
+# 行懒配置消费（dsh run 子命令在 npm rc.1 已移除，source 版 launcher 直 patch
+# config.task 的旧契约失效）。
 - id: hmr
   disabled: true
 
@@ -207,5 +209,11 @@
     - id: code-runtime
       name: '@deepseek-ai/dsh-code-runtime-worker'
 
+    - id: headless-startup
+      name: '@deepseek-ai/dsh-headless/startup'
+
     - id: headless-runner
       name: '@deepseek-ai/dsh-headless'
+      inject: [headlessStartup]
+      config:
+        task: !!js ctx.headlessStartup.task

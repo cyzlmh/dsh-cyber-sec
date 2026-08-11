@@ -5,9 +5,8 @@
  * foreground run (output/exit/env/stdin), timeout kill, and background
  * lifecycle (start → readOutput → kill → done).
  *
- * Run from the dsh source repo (tsconfig paths resolve the dsh imports):
- *   cd <dsh-source>  # default: sibling dir ../test-cyzlmh (override with $DSH_SOURCE)
- *   node --import tsx/esm <this-repo>/probe/stage2-seam-probe.ts
+ * Run（自包含：dsh 依赖解析到 plugins/node_modules，经 probe/tsconfig.json paths）：
+ *   cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/stage2-seam-probe.ts
  *
  * Env: CYBER_IMAGE (default cyberstrike-kali:latest), CYBER_CONTAINER
  * (default cyber-probe-stage2).
@@ -15,7 +14,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, rmSync } from 'node:fs'
-import { Context } from 'cordis'
+import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessService from '@deepseek-ai/dsh-subprocess-local'
 import ContainerBashExecutor from '../plugins/cyber-bash-container/index.ts'
 

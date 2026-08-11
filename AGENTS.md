@@ -27,3 +27,5 @@ dsh-cyber-sec 开发约定（dsh-external 内测项目，中文为主）。
 - 无人值守模式禁用 LLM 自审批（规则 classifier 为准）。
 - 不提交凭据、不提交打靶目标数据（目标域名/身份/证据一律不入库；
   `evidence/`、`authorization.json` 已 gitignore）。
+- redteam 档（bundle-redteam）无机械授权 guard：仅限网络隔离的受控沙箱/靶场，
+  默认档仍为强合规 assessment（guard 在）。改动档位语义时同步 README「两档」。

@@ -22,3 +22,14 @@ authorization.json
 
 # 探针会话产物
 probe/.sessions*/
+
+# Agent 工具本地配置（可能含凭据/会话数据，不共享）
+.claude/
+.agents/
+.pi/
+.cursor/
+
+docs/
+
+# pnpm 私有 registry 凭据引用（${NPM_TOKEN} 由 pnpm 在 gitignored 文件里展开）
+plugins/.npmrc

@@ -3,7 +3,7 @@
 #
 # 用法:
 #   ./engage.sh install                     # 一次性：把 cyber-sec profile 装进 $DSH_HOME（默认 assessment bundle）
-#   ./engage.sh install --redteam           # 一次性：改装 bundle-redteam（全技能集 opt-in；两个 bundle 二选一）
+#   ./engage.sh install --redteam           # 一次性：改装 bundle-redteam（受控沙箱/靶场专用档：全技能集 + 无授权 guard + 沙箱全开 persona；两个 bundle 二选一）
 #   ./engage.sh <engagement-dir> "<task>"   # 从 engagement 目录跑一场
 #   ./engage.sh containers                  # 列出受管容器（label=dsh.cyber.managed）
 #   ./engage.sh gc [--all]                  # 清理已停止的受管容器（--all 连运行中一并删）
@@ -14,8 +14,9 @@
 #   工作产物               目录本身（同名路径挂载进容器；宿主 fs 工具与容器
 #                          bash 操作同一批文件，无幻影路径）
 #
-# 环境要求：docker + cyberstrike-kali 镜像 + dsh 源码启动器在 PATH
-# （ln -sf <dsh-repo>/bin/dsh ~/.local/bin/dsh）+ dsh credentials 配置
+# 环境要求：docker + cyberstrike-kali 镜像 + dsh npm 包在 PATH
+# （npx -p @deepseek-ai/dsh@0.0.1-rc.1 安装或 npx -y 直接调用；源码版 tsx
+# 启动器不再支持）+ dsh credentials 配置
 # （例如 ~/.dsh/.env 或环境变量；由 dsh CLI 读取，不由本脚本 source）。
 
 set -eu
@@ -26,7 +27,8 @@ MANAGED='label=dsh.cyber.managed=1'
 if [ "${1:-}" = "install" ]; then
   # 只装 dist/ 打包产物（先跑 pnpm run pack:bundle）。两个包必须同事务装上：
   # pnpm 既不物化 link 包的嵌套依赖，也不在 profile 顶层注册 bundleDependencies（D20）。
-  # bundle 二选一：默认 assessment（8 技能，不暴露高危项）；--redteam 换全技能集（21 项）。
+  # bundle 二选一：默认 assessment（8 技能 + 授权 guard，不暴露高危项）；
+  # --redteam 换受控沙箱/靶场档（21 技能 + 无 guard + 全开 persona，仅限网络隔离沙箱）。
   PLUGINS_TGZ=$(ls "$REPO"/dist/dsh-cyber-sec-plugins-*.tgz 2>/dev/null | head -1)
   if [ "${2:-}" = "--redteam" ]; then
     BUNDLE_TGZ=$(ls "$REPO"/dist/dsh-cyber-sec-bundle-redteam-*.tgz 2>/dev/null | head -1)
@@ -38,7 +40,34 @@ if [ "${1:-}" = "install" ]; then
     exit 1
   fi
   echo "installing: $(basename "$PLUGINS_TGZ") + $(basename "$BUNDLE_TGZ")"
-  exec dsh plugin --profile cyber-sec add "$PLUGINS_TGZ" "$BUNDLE_TGZ"
+  PROFILE_DIR="${DSH_HOME:-$HOME/.dsh}/profiles/cyber-sec"
+  PROFILE_PKGS="$PROFILE_DIR/node_modules/@dsh-cyber-sec"
+  BUNDLE_NAME="@dsh-cyber-sec/$(basename "$BUNDLE_TGZ" | sed -E 's/^dsh-cyber-sec-(.*)-[0-9]+\.[0-9]+\.[0-9]+\.tgz$/\1/')"
+  # dsh plugin add 是追加语义（dependencies 与 dsh.profile.bundles 会同时
+  # 注册新旧 bundle，两 patch 并存 → duplicate loader id）；且 pnpm 对同名
+  # 同版本 tarball 判 "Already up to date" 跳过更新（发布物内容变化时旧包
+  # 残留）。流程：add（初始化 + 注册 file: spec）→ 重写 manifest 只留目标
+  # bundle → 清包目录强制重解包 → pnpm install 收敛。
+  dsh plugin --profile cyber-sec add "$PLUGINS_TGZ" "$BUNDLE_TGZ"
+  if [ -f "$PROFILE_DIR/package.json" ]; then
+    node -e '
+      const fs = require("fs")
+      const [target, path] = process.argv.slice(1)
+      const other = target.endsWith("bundle-redteam")
+        ? "@dsh-cyber-sec/bundle"
+        : "@dsh-cyber-sec/bundle-redteam"
+      const m = JSON.parse(fs.readFileSync(path, "utf8"))
+      if (m.dependencies) delete m.dependencies[other]
+      const bundles = m.dsh?.profile?.bundles
+      if (Array.isArray(bundles)) {
+        m.dsh.profile.bundles = bundles.filter(name => name !== other)
+        if (!m.dsh.profile.bundles.includes(target)) m.dsh.profile.bundles.push(target)
+      }
+      fs.writeFileSync(path, JSON.stringify(m, null, 2) + "\n")
+    ' "$BUNDLE_NAME" "$PROFILE_DIR/package.json"
+  fi
+  rm -rf "$PROFILE_PKGS/bundle" "$PROFILE_PKGS/bundle-redteam"
+  exec dsh plugin --profile cyber-sec install
 fi
 
 # 受管容器运维面（生命线之后，受管容器由 label 标识，不靠猜名字）。
@@ -93,4 +122,4 @@ if [ "${stopped:-0}" -gt 0 ]; then
   echo "engage.sh: 发现 ${stopped} 个已停止的受管容器——'engage.sh gc' 清理" >&2
 fi
 
-exec dsh run --profile cyber-sec "$TASK"
+exec dsh --profile cyber-sec "$TASK"

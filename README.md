@@ -1,7 +1,7 @@
 # dsh-cyber-sec
 
 dsh（DeepSeek Harness）生态的授权渗透测试 agent —— 以 profile bundle 形态运行在
-`dsh run --profile cyber-sec` 之上：容器化 bash 执行后端、engagement 级技术授权
+`dsh --profile cyber-sec` 之上：容器化 bash 执行后端、engagement 级技术授权
 guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全档 8 个）、7 个专项
 子代理。自有代码 4 个插件（~900 行）+ 声明式组合，其余全部 dsh 能力配置。
 
@@ -9,6 +9,7 @@ guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全�
 > - 仅对**书面授权**目标使用；授权范围是硬约束，由 guard 强制，不由模型自决。
 > - 无人值守模式不做 LLM 自审批（规则 classifier 为准）。
 > - 禁止提交凭据与打靶目标数据；`authorization.json`、`evidence/` 已 gitignore。
+> - **redteam 档（bundle-redteam）无机械授权 guard**：仅限网络隔离的受控沙箱/靶场（判据见「产品行为」），不面向生产环境。
 
 ## 安装
 
@@ -16,7 +17,7 @@ guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全�
 
 | 依赖 | 说明 |
 |---|---|
-| dsh 运行时 | 见下方**版本矩阵**；启动器在 PATH（`ln -sf <dsh-repo>/bin/dsh ~/.local/bin/dsh`） |
+| dsh 运行时 | 见下方**版本矩阵**；启动器在 PATH（npm 包安装后 `~/.local/bin/dsh` 指向 npm CLI；临时用可 `npx -y -p @deepseek-ai/dsh@0.0.1-rc.1 dsh …`） |
 | dsh 凭据 | `~/.dsh/.env`（如 `DEEPSEEK_API_KEY`），由 dsh CLI 读取 |
 | docker（**可选**） | 有 docker + `cyberstrike-kali:latest` 镜像 → 命令在容器内隔离执行；**缺席自动降级本机执行**（boot 打印 UNCONTAINED 警告，隔离缺位由授权 guard + 审批兜底）。镜像获取：本仓库 [docker/](docker/) 自建（`docker build -t cyberstrike-kali:latest docker/`，公共基底 `kalilinux/kali-rolling` + 工具层，产物 ~11.3GB，构建走清华镜像）或内测 registry。注意公共基底裸镜像缺 nmap/curl/python3，不能直接用 |
 
@@ -24,9 +25,8 @@ guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全�
 
 | dsh 版本 | 状态 |
 |---|---|
-| test-cyzlmh 源码 `4b6f9505`（快照 20260809T140917Z） | ✅ 已验证：tarball 安装 / boot / 真实 engagement 全程 |
-| staging-20260808T131013Z | ❌ 不可用：boot 报 `sandboxPolicy is missing`（源码已修，待快照换代） |
-| 老 `$DSH_HOME`（曾跑过 staging） | ⚠️ 触发 junction bug（D7），见故障排查 |
+| `@deepseek-ai/dsh@0.0.1-rc.1`（npm 包，2026-08-10 基线） | ✅ 已验证：tarball 安装 / boot / headless 实跑（容器 bash 执行 + ephemeral 生命周期） |
+| 源码版（test-cyzlmh / staging 快照） | ❌ 不再支持：npm rc.1 移除 `dsh run` 子命令、外置插件需用 `@deepseek-ai/cordis`/`@deepseek-ai/schemastery` scoped 名（本仓库已按 rc.1 契约迁移） |
 
 ### 安装 profile
 
@@ -34,8 +34,8 @@ guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全�
 # 发布物 = 三个 tarball（plugins + 两个互斥 bundle）
 pnpm run pack:bundle        # → dist/dsh-cyber-sec-{plugins,bundle,bundle-redteam}-0.0.1.tgz
 
-./engage.sh install            # 默认档：assessment（8 技能，不含高危项）
-./engage.sh install --redteam  # 或：redteam 档（21 技能全集，显式 opt-in）
+./engage.sh install            # 默认档：assessment（8 技能 + 授权 guard，不含高危项）
+./engage.sh install --redteam  # 或：redteam 档（受控沙箱/靶场专用：21 技能 + 无 guard + 全开 persona）
 ```
 
 等价手动命令：`dsh plugin --profile cyber-sec add <plugins.tgz> <bundle.tgz>`
@@ -76,9 +76,14 @@ engagement 目录即工作区与授权根：
 
 ## 产品行为（实证语义）
 
-- **技能双档**：默认 bundle = assessment（8 技能：侦察/审计/证据/报告类，不含
-  高危项）；`bundle-redteam` = 全 21 技能（含 post-exploitation 等，显式 opt-in）。
-  两包互斥；同包内还可用 `DSH_CYBER_SKILLS_PROFILE=redteam` 环境变量切换默认档。
+- **两档（assessment / redteam）**：默认 bundle = assessment（8 技能：侦察/审计/
+  证据/报告类，不含高危项；授权 guard 强制 scope + 强合规 persona）。
+  `bundle-redteam` = 受控沙箱/靶场专用档：全 21 技能 + **无授权 guard** + 沙箱全开
+  persona（显式 opt-in）。两包互斥；同包内还可用 `DSH_CYBER_SKILLS_PROFILE=redteam`
+  环境变量切换技能档。
+- **redteam 档适用边界**：guard 摘除的前提是网络隔离成立——靶场可达面不含宿主/
+  网关/云 metadata（169.254.169.254）且与外界物理不通。不满足时仍用默认档：
+  scope 写宽（`ports: "any"` + 大 CIDR + 全 methods）即可放开能力面，guard 兜底 + 审计留痕。
 - **容器执行**：有 docker 时全部 bash 在 `cyberstrike-kali` 容器内执行，engagement
   目录同名挂载进出双侧（无幻影路径）；容器与进程同生死（ephemeral），退出后
   `docker ps -a` 零残留（SIGKILL 残留由下次 boot 漂移重建收口）。
@@ -108,6 +113,8 @@ engagement 目录即工作区与授权根：
   目标数据，不入库）。
 - 经本地代理（fake-ip/TUN）访问目标时端口扫描语义失真——技能与 persona 已含
   识别纪律（e2e5 实证），但宽侦察结论仍需人工复核。
+- redteam 档无机械 scope 强制：全开行为依赖沙箱隔离 + 审批 + evidence/session 审计
+  （记录仍在），不适用于可达面含宿主/网关的非隔离环境。
 
 ## 文档地图
 

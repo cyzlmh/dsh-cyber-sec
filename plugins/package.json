@@ -31,6 +31,7 @@
     "prepack": "pnpm run build"
   },
   "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
     "@deepseek-ai/dsh-bash": "*",
     "@deepseek-ai/dsh-bash-local": "*",
     "@deepseek-ai/dsh-sandbox": "*",
@@ -38,20 +39,22 @@
     "@deepseek-ai/dsh-skill": "*",
     "@deepseek-ai/dsh-system-prompt": "*",
     "@deepseek-ai/dsh-tools": "*",
-    "cordis": "*",
-    "schemastery": "*"
+    "@deepseek-ai/schemastery": "*"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-bash": "link:../../../../.dsh/source/current/packages/bash/bash",
-    "@deepseek-ai/dsh-bash-local": "link:../../../../.dsh/source/current/packages/bash/bash-local",
-    "@deepseek-ai/dsh-sandbox": "link:../../../../.dsh/source/current/packages/sandbox/sandbox",
-    "@deepseek-ai/dsh-session": "link:../../../../.dsh/source/current/packages/core/session",
-    "@deepseek-ai/dsh-skill": "link:../../../../.dsh/source/current/packages/skill/skill",
-    "@deepseek-ai/dsh-system-prompt": "link:../../../../.dsh/source/current/packages/core/system-prompt",
-    "@deepseek-ai/dsh-tools": "link:../../../../.dsh/source/current/packages/core/tools",
+    "@deepseek-ai/cordis": "^4.0.1-rc.1",
+    "@deepseek-ai/dsh-bash": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-bash-local": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-llm": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-sandbox": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-session": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-skill": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-subprocess-local": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-system-prompt": "^0.0.1-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.0.1-rc.1",
+    "@deepseek-ai/schemastery": "^3.18.1-rc.1",
     "@types/node": "^22.20.0",
-    "cordis": "link:../../../../.dsh/source/current/vendor/cordis",
-    "schemastery": "link:../../../../.dsh/source/current/vendor/schemastery",
+    "tsx": "^4.19.0",
     "typescript": "^5.9.0"
   }
 }
