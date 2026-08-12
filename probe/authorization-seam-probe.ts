@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs'
-import { apply as installGuard, authorizeNetwork, authorizeValidation, extractNetworkRequests, loadAuthorizationScope, parsePortSpec } from '../plugins/cyber-authorization/index.ts'
+import { apply as installGuard, approvalReason, authorizeNetwork, authorizeValidation, extractNetworkRequests, loadAuthorizationScope, parsePortSpec } from '../plugins/cyber-authorization/index.ts'
 
 const dir = '/tmp/dsh-cyber-sec-authorization'
 rmSync(dir, { recursive: true, force: true })
@@ -101,7 +101,7 @@ assert.equal((await authorizeNetwork(scope, 'scan_ports', { target: 'app.example
 assert.equal((await authorizeNetwork(scope, 'scan_ports', { target: 'app.example.test' })).decision, 'deny')
 
 // Out-of-range single ports parse as undefined (fail-closed), never throw —
-// a throw would skip the structured deny and the authorization/check audit.
+// a throw would skip the structured deny path.
 assert.equal(parsePortSpec('0'), undefined)
 assert.equal(parsePortSpec('65536'), undefined)
 assert.equal(parsePortSpec('0,443'), undefined)
@@ -130,25 +130,25 @@ assert.equal((await authorizeValidation(scope, { check: 'http-get' }, lookup)).d
 // pre-execute listener and monotonic guard. The validate_finding special
 // cases must be live at both seams — deleting them turns this section red
 // (the call would fall through to extractNetworkRequests' default branch:
-// no requests, not dynamic → allowed without any scope check or audit). ---
+// no requests, not dynamic → allowed without any scope check). ---
 
 writeFileSync(scopePath, JSON.stringify({
   version: 1,
-  targets: [{ domain: 'app.example.test', ports: [443], methods: ['GET'] }],
+  targets: [{ domain: 'app.example.test', ports: [443], methods: ['GET', 'POST'] }],
 }))
 
 interface FakeExec {
   name: string
   arguments: unknown
   callId: string
-  agent?: { session: { append(event: string, payload: Record<string, unknown>): void } }
+  agent?: { session: object }
 }
 type PreExecuteListener = (exec: FakeExec, next: () => { kind: 'allow' }) => Promise<unknown>
 type GuardFn = (exec: FakeExec) => string | undefined
 
 const preExecuteListeners: PreExecuteListener[] = []
 const guardFns: GuardFn[] = []
-const auditEvents: { event: string; payload: Record<string, unknown> }[] = []
+let call = 0
 const evidenceFacts = new Map<number, { host?: string }>([
   [1, { host: 'https://app.example.test/api/x' }],
   [2, { host: 'other.example.test' }],
@@ -171,8 +171,8 @@ function fakeExec(name: string, args: unknown): FakeExec {
   return {
     name,
     arguments: args,
-    callId: `probe-${auditEvents.length}`,
-    agent: { session: { append: (event, payload) => auditEvents.push({ event, payload }) } },
+    callId: `probe-${++call}`,
+    agent: { session: {} },
   }
 }
 
@@ -181,14 +181,12 @@ const allowExec = fakeExec('validate_finding', { evidence_id: 1, check: 'http-ge
 assert.deepEqual(await preExecute(allowExec, proceed), { kind: 'allow' })
 assert.equal(monotonicGuard(allowExec), undefined)
 
-// validate_finding deny path: an out-of-scope fact is denied at BOTH seams and audited.
+// validate_finding deny path: an out-of-scope fact is denied at BOTH seams.
 const denyExec = fakeExec('validate_finding', { evidence_id: 2, check: 'headers' })
 const denied = await preExecute(denyExec, proceed) as { kind: string; reason?: string }
 assert.equal(denied.kind, 'deny')
 assert.match(denied.reason ?? '', /outside the written authorization scope/)
 assert.match(monotonicGuard(denyExec) ?? '', /outside the written authorization scope/)
-assert.ok(auditEvents.some(({ event, payload }) =>
-  event === 'authorization/check' && payload.toolName === 'validate_finding' && payload.decision === 'deny'))
 
 // A fact the evidence store cannot resolve fails closed at both seams.
 const unresolvedExec = fakeExec('validate_finding', { evidence_id: 404, check: 'http-get' })
@@ -200,13 +198,28 @@ assert.match(monotonicGuard(unresolvedExec) ?? '', /evidence store/)
 const unseenExec = fakeExec('validate_finding', { evidence_id: 1, check: 'http-get' })
 assert.match(monotonicGuard(unseenExec) ?? '', /did not complete/)
 
-// scan_ports ports:'0' takes the structured deny path (with audit), not a throw.
+// scan_ports ports:'0' takes the structured deny path, not a throw.
 const badPortsExec = fakeExec('scan_ports', { target: 'app.example.test', ports: '0' })
 const badPortsDenied = await preExecute(badPortsExec, proceed) as { kind: string; reason?: string }
 assert.equal(badPortsDenied.kind, 'deny')
 assert.match(badPortsDenied.reason ?? '', /fail-closed/)
 assert.match(monotonicGuard(badPortsExec) ?? '', /fail-closed/)
-assert.ok(auditEvents.some(({ event, payload }) =>
-  event === 'authorization/check' && payload.toolName === 'scan_ports' && payload.decision === 'deny'))
 
-console.log('authorization seam probe passed: allow, out-of-scope, dynamic, redirect, typed-tool, and guard-wiring cases')
+// Deterministic approval tiers: ordinary typed reads proceed; broad/aggressive
+// scans, mutating HTTP methods, and raw-shell networking ask once.
+const typedRead = fakeExec('http_probe', { url: 'https://app.example.test/x', method: 'GET' })
+assert.deepEqual(await preExecute(typedRead, proceed), { kind: 'allow' })
+const post = fakeExec('http_probe', { url: 'https://app.example.test/x', method: 'POST' })
+assert.deepEqual(await preExecute(post, proceed), { kind: 'ask', reason: 'HTTP POST probes require one-time approval' })
+const aggressive = fakeExec('scan_ports', { target: 'app.example.test', ports: '443', rate: 4 })
+assert.deepEqual(await preExecute(aggressive, proceed), { kind: 'ask', reason: 'aggressive scan rates require one-time approval' })
+const raw = fakeExec('bash', { command: 'curl https://app.example.test/x' })
+assert.match(((await preExecute(raw, proceed)) as { kind: string; reason?: string }).reason ?? '', /raw shell network/)
+assert.equal(monotonicGuard(post), undefined)
+assert.equal(monotonicGuard(aggressive), undefined)
+assert.equal(monotonicGuard(raw), undefined)
+
+assert.equal(approvalReason('scan_ports', { ports: '1-101' }, []), 'broad port scans require one-time approval')
+assert.equal(approvalReason('validate_finding', {}, []), undefined)
+
+console.log('authorization seam probe passed: scope, typed-tool, layered-approval, and guard-wiring cases')

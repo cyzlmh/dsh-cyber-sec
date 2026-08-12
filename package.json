@@ -17,6 +17,7 @@
     "check:sensitive:history": "node scripts/check-sensitive.mjs --history",
     "check:bundle": "node scripts/check-bundle.mjs",
     "pack:bundle": "node scripts/pack-bundle.mjs",
+    "check:ci": "pnpm run check:type && pnpm run check:sensitive && pnpm run check:bundle && pnpm run probe:authorization && pnpm run probe:tools && pnpm run probe:skills && pnpm run probe:stage3",
     "check:seams": "pnpm run probe:authorization && pnpm run probe:tools && pnpm run probe:skills && pnpm run probe:stage3 && pnpm run probe:stage2 && pnpm run probe:lifeline",
     "check:quality": "pnpm run check:type && pnpm run check:sensitive && pnpm run check:bundle && pnpm run check:seams"
   }

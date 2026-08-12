@@ -9,11 +9,12 @@
  * target's ports (`'any'` authorizes full scans). Interpreters and dual-purpose
  * tools (python/node/ruby/perl/php/openssl/git) are guarded only when a literal
  * target is extractable — otherwise they pass as local compute, with container
- * confinement, the written scope, and the audit trail as the boundary
+ * confinement, the written scope, and the standard tool-call log as the boundary
  * (documented escape hatch: encoded commands are outside this guard's reach).
  * Dynamic targets for definite network tools, redirects requested by shell
- * clients, and calls without an agent session fail closed. Every decision is
- * written to the caller's session log.
+ * clients, and calls without an agent session fail closed. DSH's standard
+ * `tool/call`, `tool/result`, and approval events form the durable audit trail;
+ * this plugin does not introduce session event vocabulary.
  *
  * Typed domain tools (cyber-tools) are authorized on their STRUCTURED
  * arguments — no shell parsing on this path: `scan_ports` contributes its
@@ -38,25 +39,9 @@ import { lookup } from 'node:dns/promises'
 import { resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import type { ToolExecution } from '@deepseek-ai/dsh-tools'
-import type {} from '@deepseek-ai/dsh-session'
 
 export const name = 'cyber-authorization'
 export const inject = ['tools']
-
-declare module '@deepseek-ai/dsh-session' {
-  interface SessionEventMap {
-    'authorization/check': {
-      toolName: string
-      callId: string
-      decision: 'allow' | 'deny'
-      target?: string
-      method?: string
-      reason?: string
-      resolved?: string[]
-    }
-  }
-}
 
 export interface ScopeTarget {
   domain?: string
@@ -104,7 +89,7 @@ export interface Verdict {
 const NETWORK_COMMANDS = /\b(?:curl|wget|httpx|nmap|masscan|nc|netcat|telnet|ssh|ftp|dig|host|nslookup|nikto|sqlmap|ffuf|gobuster|dirsearch|socat)\b/i
 // Interpreters and dual-purpose tools: usually local compute. Guarded only
 // when a literal target is extractable; otherwise the written scope, container
-// confinement, and the audit trail are the boundary (documented escape hatch).
+// confinement, and the standard tool-call log are the boundary (documented escape hatch).
 const INTERPRETERS = /\b(?:python(?:3)?|node|ruby|perl|php|openssl|git)\b/i
 const COMMAND_WORDS = new Set([
   'curl', 'wget', 'httpx', 'nmap', 'masscan', 'nc', 'netcat', 'telnet', 'ssh',
@@ -260,7 +245,7 @@ export function parsePortSpec(spec: string): number[] | undefined {
       for (let port = lo; port <= hi; port += 1) ports.add(port)
     } else if (/^\d{1,5}$/.test(part)) {
       // Out-of-range single ports return undefined like any other bad spec:
-      // throwing here would bypass the structured deny and its audit event.
+      // throwing here would bypass the structured deny result.
       const port = Number(part)
       if (port < 1 || port > 65535) return undefined
       ports.add(port)
@@ -454,21 +439,31 @@ async function evaluate(requests: NetworkRequest[], dynamic: boolean, redirect: 
   return { decision: 'allow', requests, resolved }
 }
 
-function audit(exec: ToolExecution, verdict: Verdict): void {
-  const request = verdict.requests[0]
-  try {
-    exec.agent?.session.append('authorization/check', {
-      toolName: exec.name,
-      callId: String(exec.callId),
-      decision: verdict.decision,
-      ...(request === undefined ? {} : { target: request.display, method: request.method }),
-      ...(verdict.reason === undefined ? {} : { reason: verdict.reason }),
-      ...(verdict.resolved.length === 0 ? {} : { resolved: verdict.resolved }),
-    })
-  } catch {
-    // A missing/agentless session is itself handled by the guard; audit errors
-    // never turn an otherwise fail-closed decision into execution permission.
+/** Deterministic approval tier after scope authorization succeeds. */
+export function approvalReason(toolName: string, args: unknown, requests: NetworkRequest[]): string | undefined {
+  if (toolName === 'scan_ports') {
+    const input = typeof args === 'object' && args !== null ? args as { ports?: unknown; rate?: unknown } : {}
+    const ports = typeof input.ports === 'string' ? parsePortSpec(input.ports) : undefined
+    if (input.ports === 'top-1000' || (ports !== undefined && ports.length > 100)) {
+      return 'broad port scans require one-time approval'
+    }
+    if (typeof input.rate === 'number' && input.rate >= 4) {
+      return 'aggressive scan rates require one-time approval'
+    }
+    return undefined
   }
+  if (toolName === 'http_probe') {
+    const method = typeof args === 'object' && args !== null && typeof (args as { method?: unknown }).method === 'string'
+      ? (args as { method: string }).method.toUpperCase()
+      : 'GET'
+    return method === 'GET' || method === 'HEAD'
+      ? undefined
+      : `HTTP ${method} probes require one-time approval`
+  }
+  if (toolName === 'bash' && requests.length > 0) {
+    return 'raw shell network actions require one-time approval; prefer a typed cyber tool when available'
+  }
+  return undefined
 }
 
 export function apply(ctx: Context, config: Config = {}): void {
@@ -480,20 +475,22 @@ export function apply(ctx: Context, config: Config = {}): void {
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (exec.name === 'validate_finding') {
       const verdict = exec.agent === undefined
-        ? { decision: 'deny' as const, reason: 'network action requires an agent session for authorization audit', requests: [], resolved: [] }
+        ? { decision: 'deny' as const, reason: 'network action requires an agent session for a durable tool-call audit', requests: [], resolved: [] }
         : await authorizeValidation(scope, exec.arguments, evidenceLookup)
       states.set(exec, verdict)
-      audit(exec, verdict)
-      return verdict.decision === 'allow' ? next() : { kind: 'deny' as const, reason: verdict.reason ?? 'authorization denied' }
+      return verdict.decision === 'allow'
+        ? next()
+        : { kind: 'deny' as const, reason: verdict.reason ?? 'authorization denied' }
     }
     const parsed = extractNetworkRequests(exec.name, exec.arguments)
     if (parsed.requests.length === 0 && !parsed.dynamic) return next()
     const verdict = exec.agent === undefined
-      ? { decision: 'deny' as const, reason: 'network action requires an agent session for authorization audit', requests: parsed.requests, resolved: [] }
+      ? { decision: 'deny' as const, reason: 'network action requires an agent session for a durable tool-call audit', requests: parsed.requests, resolved: [] }
       : await evaluate(parsed.requests, parsed.dynamic, parsed.redirect, scope)
     states.set(exec, verdict)
-    audit(exec, verdict)
-    return verdict.decision === 'allow' ? next() : { kind: 'deny' as const, reason: verdict.reason ?? 'authorization denied' }
+    if (verdict.decision === 'deny') return { kind: 'deny' as const, reason: verdict.reason ?? 'authorization denied' }
+    const reason = approvalReason(exec.name, exec.arguments, parsed.requests)
+    return reason === undefined ? next() : { kind: 'ask' as const, reason }
   })
 
   // Monotonic: even if a later pre-execute listener returns allow, this guard
@@ -506,7 +503,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       const verdict = states.get(exec)
       if (verdict === undefined) {
         const reason = 'authorization check did not complete; network action denied'
-        audit(exec, { decision: 'deny', reason, requests: [], resolved: [] })
         return reason
       }
       return verdict.decision === 'allow' ? undefined : verdict.reason ?? 'authorization denied'
@@ -516,7 +512,6 @@ export function apply(ctx: Context, config: Config = {}): void {
     const verdict = states.get(exec)
     if (verdict === undefined) {
       const reason = 'authorization check did not complete; network action denied'
-      audit(exec, { decision: 'deny', reason, requests: parsed.requests, resolved: [] })
       return reason
     }
     return verdict.decision === 'allow' ? undefined : verdict.reason ?? 'authorization denied'

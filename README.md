@@ -3,7 +3,7 @@
 dsh（DeepSeek Harness）生态的授权渗透测试 agent —— 以 profile bundle 形态运行在
 `dsh --profile cyber-sec` 之上：容器化 bash 执行后端、engagement 级技术授权
 guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全档 8 个）、7 个专项
-子代理。自有代码 5 个插件（~1.9k 行）+ 声明式组合，其余全部 dsh 能力配置。
+子代理。自有代码 5 个插件（~2.0k 行）+ 声明式组合，其余全部 dsh 能力配置。
 
 > **合规红线（硬约束，先于一切使用）**
 > - 仅对**书面授权**目标使用；授权范围是硬约束，由 guard 强制，不由模型自决。
@@ -25,7 +25,7 @@ guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全�
 
 | dsh 版本 | 状态 |
 |---|---|
-| `@deepseek-ai/dsh@0.0.1-rc.2`（npm 包，2026-08-11） | ✅ 已验证：tarball 安装 / boot / headless 实跑（typed 工具双路径——`scan_ports` 范围内放行容器执行、越界目标参数级 fail-closed 拒绝；ephemeral 容器退出清场） |
+| `@deepseek-ai/dsh@0.0.1-rc.2`（npm 包，2026-08-11） | ✅ 已验证：tarball 安装 / boot / headless 实跑；typed 工具范围授权；`record_evidence` → SQLite/FTS → 压缩 session log → 空库重建；ephemeral 容器退出清场 |
 | `@deepseek-ai/dsh@0.0.1-rc.1`（npm 包，2026-08-10 基线） | ✅ 已验证：tarball 安装 / boot / headless 实跑（容器 bash 执行 + ephemeral 生命周期） |
 | 源码版（test-cyzlmh / staging 快照） | ❌ 不再支持：npm rc.1 移除 `dsh run` 子命令、外置插件需用 `@deepseek-ai/cordis`/`@deepseek-ai/schemastery` scoped 名（本仓库已按 rc.1 契约迁移） |
 
@@ -96,6 +96,14 @@ engagement 目录即工作区与授权根：
   web_fetch 与 typed domain tools（含全部子代理），目标外的命令/请求在工具层被拒，不依赖模型自觉。
   约定：`scan_ports` 无 HTTP 语义，guard 一律以 method `GET` 评估——scope 的 `methods`
   必须含 `GET` 端口扫描才会放行（端口子集判定不变）。
+- **分层审批**：范围内的普通 typed GET/HEAD、窄端口扫描和最小影响复验自动执行；
+  超过 100 端口或 `top-1000` 的宽扫描、T4/T5、高影响 HTTP 方法以及 raw bash
+  网络动作必须一次性审批。无人值守且无审批回答器时这些动作 fail-closed；改用 typed
+  工具与低速窄范围参数即可继续非交互评估。
+- **可恢复证据**：`record_evidence` 的完整事实随 DSH 标准 `tool/result.meta` 写入
+  session log，SQLite/FTS 只在该事件提交后物化。插件不再追加宿主未知事件，恢复
+  会话不会因事件词汇表被拒；SQLite 丢失时可运行
+  `node --import tsx/esm scripts/rebuild-evidence.ts --sessions <会话目录> --out <新数据库>` 重建。
 
 ## 故障排查
 
