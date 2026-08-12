@@ -438,7 +438,8 @@ export default class EvidenceService extends Service {
       description:
         'Record a structured engagement fact (vulnerability, credential, host, or service) into the '
         + 'persistent evidence store. Call this as soon as a finding is confirmed — the fact survives '
-        + 'context compaction and is full-text searchable via search_evidence.',
+        + 'context compaction and is full-text searchable via search_evidence. Call this tool directly; '
+        + 'it cannot be nested inside run_code because nested results do not carry durable metadata.',
       parameters: {
         kind: { type: 'string', required: true, enum: FACT_KINDS, description: 'Fact category.' },
         title: { type: 'string', required: true, description: 'One-line finding title.' },
@@ -470,6 +471,9 @@ export default class EvidenceService extends Service {
       execute: async (args, exec) => {
         if (exec.agent === undefined) {
           throw new Error('record_evidence requires an agent session so its fact can enter the durable tool/result log')
+        }
+        if (exec.parent !== undefined) {
+          throw new Error('record_evidence must be called directly, not inside run_code, so its fact can enter the durable tool/result metadata')
         }
         return this.store.reserve(args)
       },

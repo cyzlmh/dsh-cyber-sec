@@ -1,31 +1,28 @@
 # AGENTS.md
 
-dsh-cyber-sec 开发约定（dsh-external 内测项目，中文为主）。
+Development rules for `dsh-cyber-sec`, a pre-release project in `dsh-external`.
 
-## 开发环境
+## Environment
 
-- **dsh 源码仓库**：默认本仓库的兄弟目录 `../test-cyzlmh`，可用环境变量
-  `DSH_SOURCE` 覆盖。探针在该仓库内运行（`pnpm run probe:*` 已封装）。
-- **凭据**：`~/.dsh/.env`（DEEPSEEK_API_KEY）。不要打印或提交 key。
-- **注意**：dsh 内测期 API 可能变动——升级 dsh 快照后必须重跑
-  `pnpm run check:quality` 全量门禁，并在 README 版本矩阵更新已验证版本。
+- The DSH source checkout defaults to the sibling `../test-cyzlmh`; override it with `DSH_SOURCE`. Probes run against that checkout through the package scripts.
+- DSH credentials normally live in `$DSH_HOME/.env`. Never print or commit credentials.
+- DSH APIs are pre-release. After changing the tested DSH version, run the full release gate and update the compatibility statement in `README.md`.
 
-## 运行与检查
+## Verification
 
-- 发布门禁：`pnpm run check:quality`（类型 + 敏感数据 + bundle 契约 + seam 探针）。
-- 发布物：`pnpm run pack:bundle` → `dist/` 三个 tarball（见 README 安装节）。
-- 验证驱动：先写可验证判据再动手；探针断言面见 [probe/README.md](probe/README.md)。
+- Release gate: `pnpm run check:quality`.
+- Packages: `pnpm run pack:bundle` creates three archives under `dist/`.
+- Define a verifiable acceptance condition before changing behavior. The probe inventory lives in `probe/README.md`.
 
-## 文档约定
+## Documentation
 
-- 中文为主；README 是唯一面向使用者的文档，修改行为/约束时同步更新。
-- 不写"设计稿"式文档——文档必须反映实证结果。
+- Project documentation is concise English. `README.md` is the only user-facing guide; update it with every behavior or safety change.
+- Document verified current behavior, not speculative designs or development history.
+- Runtime skill files are model-facing product assets, not project documentation; edit them only when their behavior must change.
 
-## 合规红线
+## Safety
 
-- 仅对书面授权目标使用；授权范围是硬约束，不由模型自决。
-- 无人值守模式禁用 LLM 自审批（规则 classifier 为准）。
-- 不提交凭据、不提交打靶目标数据（目标域名/身份/证据一律不入库；
-  `evidence/`、`authorization.json` 已 gitignore）。
-- redteam 档（bundle-redteam）无机械授权 guard：仅限网络隔离的受控沙箱/靶场，
-  默认档仍为强合规 assessment（guard 在）。改动档位语义时同步 README「两档」。
+- Operate only against targets covered by written authorization. Scope is a tool-level invariant, not a model decision.
+- Unattended operation must not use an LLM as an approval classifier.
+- Never commit credentials, target identities, or engagement evidence. `authorization.json` and `evidence/` are ignored.
+- `bundle-redteam` has no mechanical authorization guard. It is limited to isolated ranges; the guarded assessment profile remains the default.

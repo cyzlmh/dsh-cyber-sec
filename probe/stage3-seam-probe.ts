@@ -89,6 +89,20 @@ const unlogged = await ctx.tools.execute({
   signal: AbortSignal.timeout(5000),
 })
 assert.equal(unlogged.isError, true, 'record_evidence rejects writes without a durable agent session')
+const nested = await ctx.tools.execute({
+  callId: CallId('probe-nested-record'),
+  name: 'record_evidence',
+  arguments: { kind: 'host', title: 'must not persist', description: 'nested Code Mode write' },
+  agent: { session } as never,
+  parent: Symbol('run_code') as never,
+  signal: AbortSignal.timeout(5000),
+})
+assert.equal(nested.isError, true, 'record_evidence rejects nested Code Mode writes')
+assert.match(
+  nested.content.map(block => block.type === 'text' ? block.text : '').join(''),
+  /must be called directly, not inside run_code/,
+  'nested rejection tells the caller how to persist the fact',
+)
 console.log('✅ 1. 工具注册: record_evidence + search_evidence')
 
 // 2. 记录 → 检索 roundtrip
