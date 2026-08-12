@@ -21,6 +21,10 @@
     "./cyber-skills": {
       "types": "./lib/cyber-skills/index.d.ts",
       "default": "./lib/cyber-skills/index.js"
+    },
+    "./cyber-tools": {
+      "types": "./lib/cyber-tools/index.d.ts",
+      "default": "./lib/cyber-tools/index.js"
     }
   },
   "files": [

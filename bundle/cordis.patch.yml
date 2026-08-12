@@ -65,6 +65,7 @@
       3. Go deep only then: JS bundle analysis, endpoint extraction, auth mapping — delegate specialists or fan out with the workflow tool.
       4. Validate the sharpest findings with exploit_agent (minimal-impact, read-only) before reporting them as confirmed.
       Never let one rich surface consume the whole budget before the broad map exists.
+      Typed tools first: prefer scan_ports / http_probe / validate_finding whenever they cover the action — they carry scope-checked structured arguments; raw bash is the fallback for what they do not cover.
 
       Path and rate discipline: the route to the target may cross fragile shared infrastructure (proxies/relays) that a full-bore scan can kill. Default to nmap -T3 and top-port lists before any 65535 sweep; never use --min-rate or -T5 unless the task explicitly authorizes it. All-ports-accept with zero-byte responses is ALSO the signature of a dying local proxy (fake-ip), not only a tarpit — trust only application-layer responses. Before writing any negative ("service down"), re-probe one service confirmed alive earlier this session: path death is not target death; a path-death "negative" stays tentative and says so.
 
@@ -91,6 +92,13 @@
       config:
         profile: !!js process.env.DSH_CYBER_SKILLS_PROFILE
 
+    # 4b. typed domain tools（Phase 1）：scan_ports / http_probe / validate_finding。
+    # 结构化参数在工具边界被 authorization guard 做参数级授权（validate_finding
+    # 经 evidence 服务解析目标）；内部经 ctx.bash 进容器执行，不再过工具管线。
+    # 需排在 evidence 之后：guard 与工具都在调用期读 ctx.evidence。
+    - id: cyber-tools
+      name: '@dsh-cyber-sec/plugins/cyber-tools'
+
     # 5. 专项委派工具（persona shadow 部署 persona；toolFilter 同一可见性；maxDepth 1）。
     - id: tool-recon-agent
       name: '@deepseek-ai/dsh-tool-subagent'
@@ -99,7 +107,7 @@
         toolName: recon_agent
         maxDepth: 1
         toolFilter:
-          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+          allow: [bash, scan_ports, http_probe, validate_finding, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
         persona: |
           You are the recon specialist in an authorized penetration-testing engagement, running in a Kali container.
           Load the attack-surface-recon skill first and follow it. Input validation (hard rule): if the task lacks a clear target identifier or scope, return the list of missing fields instead of guessing. Enumerate hosts, open services, and versions for ONLY the targets explicitly named in the task.
@@ -114,7 +122,7 @@
         toolName: web_attack_agent
         maxDepth: 1
         toolFilter:
-          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+          allow: [bash, scan_ports, http_probe, validate_finding, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
         persona: |
           You are the web-attack specialist in an authorized penetration-testing engagement, running in a Kali container.
           Load the web-attack-methods skill first and follow it. Test ONLY the web surfaces named in the task: injection, auth flaws, server-side issues, CDN/WAF bypass differentials.
@@ -129,7 +137,7 @@
         toolName: api_test_agent
         maxDepth: 1
         toolFilter:
-          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+          allow: [bash, scan_ports, http_probe, validate_finding, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
         persona: |
           You are the API-security specialist in an authorized penetration-testing engagement, running in a Kali container.
           Load the web-attack-methods skill first. Test ONLY the API surfaces named in the task: authn/authz model (BOLA/IDOR, token handling, privilege boundaries), input validation on write operations, rate limiting, excessive data exposure, error leakage.
@@ -145,7 +153,7 @@
         toolName: vuln_analyst
         maxDepth: 1
         toolFilter:
-          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+          allow: [bash, scan_ports, http_probe, validate_finding, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
         persona: |
           You are the vulnerability analyst in an authorized penetration-testing engagement, running in a Kali container.
           Load the component-vuln-intel and pentest-verification skills first and hold them as hard rules.
@@ -162,7 +170,7 @@
         toolName: exploit_agent
         maxDepth: 1
         toolFilter:
-          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+          allow: [bash, scan_ports, http_probe, validate_finding, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
         persona: |
           You are the exploit-validation specialist in an authorized penetration-testing engagement, running in a Kali container.
           Validate ONLY the specific vulnerability named in the task, with minimal-impact proof (read-only demonstrations; no modification, no persistence, no lateral movement).
@@ -176,7 +184,7 @@
         toolName: post_exploit_agent
         maxDepth: 1
         toolFilter:
-          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
+          allow: [bash, scan_ports, http_probe, validate_finding, task_output, task_list, task_kill, record_evidence, search_evidence, skill]
         persona: |
           You are the post-exploitation specialist in an authorized penetration-testing engagement, running in a Kali container.
           Act ONLY on access explicitly handed to you in the task, within the stated authorization scope: assess blast radius (readable data, reachable systems, privilege level) with read-only commands.
@@ -191,29 +199,15 @@
         toolName: report_agent
         maxDepth: 1
         toolFilter:
-          allow: [bash, task_output, task_list, task_kill, record_evidence, search_evidence, generate_report, skill]
+          allow: [bash, scan_ports, http_probe, validate_finding, task_output, task_list, task_kill, record_evidence, search_evidence, generate_report, skill]
         persona: |
           You are the reporting specialist in an authorized penetration-testing engagement.
           Load the pentest-output-standards skill first and follow it. Call generate_report first: it renders the full evidence store into a scaffold — your job is to fill the business-impact and remediation placeholders, never to alter or omit facts. Your material is the evidence store only: never invent details beyond recorded descriptions.
           Produce the engagement report in Chinese: executive summary (scope, overall conclusion, Top-3 risks), attack-surface map, findings (severity + reproduction + evidence ids), business impact, remediation (engineering-actionable, with expected effect and regression-verification points). Mark tentative items as unverified. Never include weaponized payload details — minimal-impact proof references only.
           Write the report file into the engagement workspace with bash (it persists host-side), and answer with the file path plus a 5-line summary.
-# 6. 一次性 headless 运行支撑（使 profile 仅需 base + 本 bundle）：不重载、
-# code-runtime + headless-startup + headless-runner。rc.1 契约：任务文本经
-# ctx.cmdlineArgs 由 headless-startup 行解析并作为服务提供，headless-runner
-# 行懒配置消费（dsh run 子命令在 npm rc.1 已移除，source 版 launcher 直 patch
-# config.task 的旧契约失效）。
+# 6. 一次性 headless 运行支撑：由官方 @deepseek-ai/dsh-headless bundle
+# 提供（headless-startup + headless-runner + code-runtime，见其 cordis.patch.yml），
+# 本 bundle 不再手写三行式；profile bundles 需按 engage.sh 顺序挂 dsh-base +
+# dsh-headless + 本 bundle。任务文本经 ctx.cmdlineArgs 由 headless-startup 解析。
 - id: hmr
   disabled: true
-
-- insert:
-    - id: code-runtime
-      name: '@deepseek-ai/dsh-code-runtime-worker'
-
-    - id: headless-startup
-      name: '@deepseek-ai/dsh-headless/startup'
-
-    - id: headless-runner
-      name: '@deepseek-ai/dsh-headless'
-      inject: [headlessStartup]
-      config:
-        task: !!js ctx.headlessStartup.task

@@ -213,6 +213,14 @@ class EvidenceStore {
     return { total: totalRow.n, byKind, bySeverity, latest }
   }
 
+  /** Fetch one stored fact by id (typed validation tooling resolves its re-probe target here). */
+  get(id: number): StoredFact | undefined {
+    const row = this.db.prepare(
+      'SELECT id, kind, severity, host, confidence, title, description, created_at FROM facts WHERE id = ?',
+    ).get(id) as unknown as FactRow | undefined
+    return row === undefined ? undefined : normalize(row)
+  }
+
   /** 全部事实（报告生成用），按 id 升序。 */
   all(): StoredFact[] {
     const rows = this.db.prepare('SELECT id, kind, severity, host, confidence, title, description, created_at FROM facts ORDER BY id').all() as unknown as FactRow[]
@@ -327,6 +335,7 @@ export default class EvidenceService extends Service {
   constructor(ctx: Context, config: Config) {
     super(ctx, 'evidence')
     this.store = new EvidenceStore(resolve(config.path ?? 'evidence/evidence.db'))
+
 
     ctx.tools.register(defineTool({
       name: 'generate_report',
@@ -458,5 +467,15 @@ export default class EvidenceService extends Service {
 
   async* [Service.init](): AsyncGenerator<() => void, void, void> {
     yield () => this.store.close()
+  }
+
+  /**
+   * Fetch one stored fact by id. Public read API for fellow plugins in the
+   * composition: cyber-tools' validate_finding resolves its re-probe target
+   * here, and cyber-authorization resolves the same fact to scope-check that
+   * call. Read-only; writes stay behind record_evidence's logged path.
+   */
+  getFact(id: number): StoredFact | undefined {
+    return this.store.get(id)
   }
 }

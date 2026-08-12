@@ -3,7 +3,7 @@
 dsh（DeepSeek Harness）生态的授权渗透测试 agent —— 以 profile bundle 形态运行在
 `dsh --profile cyber-sec` 之上：容器化 bash 执行后端、engagement 级技术授权
 guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全档 8 个）、7 个专项
-子代理。自有代码 4 个插件（~900 行）+ 声明式组合，其余全部 dsh 能力配置。
+子代理。自有代码 5 个插件（~1.3k 行）+ 声明式组合，其余全部 dsh 能力配置。
 
 > **合规红线（硬约束，先于一切使用）**
 > - 仅对**书面授权**目标使用；授权范围是硬约束，由 guard 强制，不由模型自决。
@@ -91,8 +91,8 @@ engagement 目录即工作区与授权根：
   `falling back to host execution … UNCONTAINED` 并继续——命令直接在宿主机跑，
   fs 工具仍受工作区限制、approval 仍 ask、授权 guard 不变；docker 中途可用会
   自动恢复容器路径。**生产 engagement 建议使用 docker**（隔离是防线之一）。
-- **授权 guard**：`cyber-authorization` 以 monotonic `tools.guard` 覆盖 bash 与
-  web_fetch（含全部子代理），目标外的命令/请求在工具层被拒，不依赖模型自觉。
+- **授权 guard**：`cyber-authorization` 以 monotonic `tools.guard` 覆盖 bash、
+  web_fetch 与 typed domain tools（含全部子代理），目标外的命令/请求在工具层被拒，不依赖模型自觉。
 
 ## 故障排查
 
@@ -106,9 +106,12 @@ engagement 目录即工作区与授权根：
 
 ## 已知限制
 
-- **关键动作 typed tools 未收口**：目标选择/写操作/利用验证仍走
-  bash + guard，而非带 schema 的领域工具——影响模型引导质量与可评估性，
-  **不影响范围强制**（guard 全局兜底）。后续迭代补齐。
+- **关键动作 typed tools 已收口（Phase 1）**：端口扫描/HTTP 探测/证据验证走
+  带 schema 的领域工具（`scan_ports` / `http_probe` / `validate_finding`），
+  guard 在结构化参数上做参数级授权（`validate_finding` 目标经 evidence 服务
+  解析，解析不出即 fail-closed）——解释器逃生口/编码命令绕过/shell 解析脆弱
+  三类问题在 typed 路径上结构性不存在。raw bash + regex guard 退为兜底路径
+  （覆盖 typed 工具未覆盖的动作），其已知限制仍见 cyber-authorization 模块头。
 - 未做受控 A/B 对比；不声称相对其他实现的优越性（历史对比记录含打靶
   目标数据，不入库）。
 - 经本地代理（fake-ip/TUN）访问目标时端口扫描语义失真——技能与 persona 已含

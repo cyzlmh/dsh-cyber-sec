@@ -5,7 +5,8 @@ dsh seam 契约的回归门禁（无需 LLM 的 .ts 探针，直接断言插件/
 
 | 探针 | 断言面 |
 |---|---|
-| `authorization-seam-probe.ts` | `authorization.json` 解析、domain/IP/CIDR、port/method/path、动态目标与 redirect 的 allow/deny |
+| `authorization-seam-probe.ts` | `authorization.json` 解析、domain/IP/CIDR、port/method/path、动态目标与 redirect 的 allow/deny；typed 工具（scan_ports/http_probe/validate_finding）参数级授权 |
+| `tools-seam-probe.ts` | typed 工具命令构造（白名单/转义/不跟随 redirect）与 nmap/curl 输出解析 |
 | `skills-seam-probe.ts` | 技能分层：assessment 与 redteam 两档的技能集恰为预期（默认档不含高危项） |
 | `stage2-seam-probe.ts` | 容器 bash seam：前台/env 边界/stdin/超时杀+孤儿收割/后台尾帧/后台 kill/卷挂载 |
 | `stage3-seam-probe.ts` | 证据域：SQLite FTS 检索、record/search/report、黑板注入 |
@@ -18,6 +19,7 @@ dsh seam 契约的回归门禁（无需 LLM 的 .ts 探针，直接断言插件/
 
 ```sh
 pnpm run probe:authorization   # 单个
+pnpm run probe:tools           # 单个
 pnpm run check:seams           # 全部 seam 探针
 pnpm run check:quality         # 类型 + 敏感数据 + bundle 契约 + seams（发布门禁）
 ```

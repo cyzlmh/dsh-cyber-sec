@@ -9,6 +9,7 @@
     "probe:stage2": "cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/stage2-seam-probe.ts",
     "probe:stage3": "cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/stage3-seam-probe.ts",
     "probe:authorization": "cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/authorization-seam-probe.ts",
+    "probe:tools": "cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/tools-seam-probe.ts",
     "probe:skills": "cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/skills-seam-probe.ts",
     "probe:lifeline": "cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/lifeline-seam-probe.ts",
     "check:type": "cd plugins && pnpm exec tsc -p ../tsconfig.quality.json --noEmit",
@@ -16,7 +17,7 @@
     "check:sensitive:history": "node scripts/check-sensitive.mjs --history",
     "check:bundle": "node scripts/check-bundle.mjs",
     "pack:bundle": "node scripts/pack-bundle.mjs",
-    "check:seams": "pnpm run probe:authorization && pnpm run probe:skills && pnpm run probe:stage3 && pnpm run probe:stage2 && pnpm run probe:lifeline",
+    "check:seams": "pnpm run probe:authorization && pnpm run probe:tools && pnpm run probe:skills && pnpm run probe:stage3 && pnpm run probe:stage2 && pnpm run probe:lifeline",
     "check:quality": "pnpm run check:type && pnpm run check:sensitive && pnpm run check:bundle && pnpm run check:seams"
   }
 }
