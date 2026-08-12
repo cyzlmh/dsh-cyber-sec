@@ -51,7 +51,7 @@ import type { CollectedOutput } from '@deepseek-ai/dsh-bash'
 import { parsePortSpec } from '../cyber-authorization/index.js'
 
 export const name = 'cyber-tools'
-export const inject = ['bash']
+export const inject = ['tools', 'bash']
 
 /** Minimal evidence-service surface this plugin reads (target resolution). */
 interface EvidenceLookup {

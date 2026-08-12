@@ -1,6 +1,7 @@
 /** cyber-tools seam probe: command builders and parsers; no LLM, Docker, credentials, or real target. */
 
 import assert from 'node:assert/strict'
+import { inject as cyberToolsInject } from '../plugins/cyber-tools/index.ts'
 import {
   buildProbeCommand,
   buildScanCommand,
@@ -90,4 +91,10 @@ assert.equal(httpTruncated.status, 200)
 assert.equal(httpTruncated.truncated, true)
 assert.equal(httpTruncated.title, undefined)
 
-console.log('tools seam probe passed: command builders, whitelists, quoting, nmap/curl parsers')
+// --- Loader contract: declared inject covers every ctx service the plugin reads. ---
+// The probe Context fakes do not enforce inject; the real cordis runtime throws
+// "cannot get property X without inject" at load. Regression: cyber-tools once
+// declared ['bash'] while registering three tools through ctx.tools.
+assert.deepEqual([...cyberToolsInject].sort(), ['bash', 'tools'])
+
+console.log('tools seam probe passed: command builders, whitelists, quoting, nmap/curl parsers, inject declaration')

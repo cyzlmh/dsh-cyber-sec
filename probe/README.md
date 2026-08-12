@@ -14,7 +14,7 @@ dsh seam 契约的回归门禁（无需 LLM 的 .ts 探针，直接断言插件/
 
 ## 运行
 
-前置：dsh 源码仓库（默认兄弟目录 `../test-cyzlmh`，可用环境变量 `DSH_SOURCE` 覆盖）
+前置：dsh 源码仓库（默认兄弟目录 `../test-cyzlmh`，可用环境变量 `DSH_SOURCE` 覆盖）。**注意**：这只是构建期依赖——`pack:bundle` 从源码仓库的 vendor 加载 cordis patch schema 与 js-yaml 以解析 `cordis.patch.yml`；探针同样只复用其类型与库。运行时支持矩阵以根 README 为准（源码版 dsh 运行时不受支持）。
 + docker（stage2/lifeline 用 `cyberstrike-kali` 镜像，见根 README 镜像构建）。
 
 ```sh

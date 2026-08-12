@@ -25,6 +25,7 @@ guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全�
 
 | dsh 版本 | 状态 |
 |---|---|
+| `@deepseek-ai/dsh@0.0.1-rc.2`（npm 包，2026-08-11） | ✅ 已验证：tarball 安装 / boot / headless 实跑（typed 工具双路径——`scan_ports` 范围内放行容器执行、越界目标参数级 fail-closed 拒绝；ephemeral 容器退出清场） |
 | `@deepseek-ai/dsh@0.0.1-rc.1`（npm 包，2026-08-10 基线） | ✅ 已验证：tarball 安装 / boot / headless 实跑（容器 bash 执行 + ephemeral 生命周期） |
 | 源码版（test-cyzlmh / staging 快照） | ❌ 不再支持：npm rc.1 移除 `dsh run` 子命令、外置插件需用 `@deepseek-ai/cordis`/`@deepseek-ai/schemastery` scoped 名（本仓库已按 rc.1 契约迁移） |
 
