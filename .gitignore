@@ -27,6 +27,7 @@ probe/.sessions*/
 .claude/
 .agents/
 .pi/
+.pi-subagents/
 .cursor/
 
 docs/
