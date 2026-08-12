@@ -4,10 +4,9 @@
  * 四件事，全部走 dsh 公开 seam：
  *  1. 结构化事实存储：SQLite（node:sqlite 内置，FTS5 全文检索），宿主侧持久化
  *  2. 模型工具：record_evidence（记录事实）+ search_evidence（FTS5 检索）
- *  3. 会话事件：declaration merging 进 SessionEventMap 的 log-only
- *     'evidence/record'——D6 的答案：新事实类型经合并事件进入会话日志，
- *     可重放、可从日志本身检索（tool/result 是模型可见面，evidence/record
- *     是权威结构化副本）
+ *  3. 会话投影：完整事实随标准 `tool/result.meta` 进入日志；SQLite 只在
+ *     该事件提交后物化。宿主无需认识插件事件类型，恢复会话也不会被未知
+ *     事件拒绝。
  *  4. 黑板注入：ctx.systemPrompt.context() 快照——每次 pre-step 渲染，
  *     RuntimeContextProjection 只在内容变化时生成新的 durable user-role 快照
  *
@@ -25,6 +24,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-system-prompt'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
 
 /** 事实类型；一场渗透测试结构化记录的最小集合。 */
 const FACT_KINDS = ['vulnerability', 'credential', 'host', 'service'] as const
@@ -42,7 +42,7 @@ type Severity = (typeof SEVERITIES)[number]
 const CONFIDENCES = ['confirmed', 'tentative', 'negative'] as const
 type Confidence = (typeof CONFIDENCES)[number]
 
-/** 一条结构化证据事实（record_evidence 的参数形状 = 存储形状 = 会话事件负载）。 */
+/** 一条结构化证据事实（record_evidence 的参数形状）。 */
 interface EvidenceFact {
   kind: FactKind
   title: string
@@ -52,7 +52,7 @@ interface EvidenceFact {
   confidence?: Confidence
 }
 
-/** 入库后的事实（id 与 created_at 由存储分配，会话事件负载携带完整行）。 */
+/** 入库后的事实（id 与 created_at 由存储分配，tool/result.meta 携带完整行）。 */
 export interface StoredFact extends EvidenceFact {
   id: number
   created_at: string
@@ -89,24 +89,54 @@ export function ensureEvidenceSchema(db: DatabaseSync): void {
   `)
 }
 
-/** 按事件负载原样插入一条已分配 id/created_at 的事实（日志重放重建路径）。 */
+/** 按日志投影原样插入一条已分配 id/created_at 的事实。 */
 export function insertStoredFact(db: DatabaseSync, fact: StoredFact): void {
-  db.prepare(
-    'INSERT INTO facts (id, kind, severity, host, confidence, title, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(fact.id, fact.kind, fact.severity ?? null, fact.host ?? null,
-    fact.confidence ?? null, fact.title, fact.description, fact.created_at)
-  db.prepare('INSERT INTO facts_fts (rowid, title, description, host) VALUES (?, ?, ?, ?)')
-    .run(fact.id, fact.title, fact.description, fact.host ?? '')
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.prepare(
+      'INSERT INTO facts (id, kind, severity, host, confidence, title, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(fact.id, fact.kind, fact.severity ?? null, fact.host ?? null,
+      fact.confidence ?? null, fact.title, fact.description, fact.created_at)
+    db.prepare('INSERT INTO facts_fts (rowid, title, description, host) VALUES (?, ?, ?, ?)')
+      .run(fact.id, fact.title, fact.description, fact.host ?? '')
+    db.exec('COMMIT')
+  } catch (error: unknown) {
+    db.exec('ROLLBACK')
+    throw error
+  }
 }
 
-declare module '@deepseek-ai/dsh-session' {
-  interface SessionEventMap {
-    /**
-     * 一条证据事实的权威结构化记录。Log-only：不进入模型 surface/派生历史
-     * （模型可见面是同一次工具调用的 tool/result）；重放会话日志即可重建
-     * 证据库内容。
-     */
-    'evidence/record': { fact: StoredFact }
+const EVIDENCE_META_KEY = 'dshCyberEvidence'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Read one cyber evidence fact from a standard tool/result event. */
+export function evidenceFactFromEvent(event: SessionEvent): StoredFact | undefined {
+  if (event.type !== 'tool/result' || !isRecord(event.data.meta)) return undefined
+  const envelope = event.data.meta[EVIDENCE_META_KEY]
+  if (!isRecord(envelope) || envelope.version !== 1 || !isRecord(envelope.fact)) return undefined
+  const fact = envelope.fact
+  if (!Number.isSafeInteger(fact.id) || (fact.id as number) < 1
+    || typeof fact.created_at !== 'string'
+    || !FACT_KINDS.includes(fact.kind as FactKind)
+    || typeof fact.title !== 'string'
+    || typeof fact.description !== 'string'
+    || (fact.severity !== undefined && !SEVERITIES.includes(fact.severity as Severity))
+    || (fact.host !== undefined && typeof fact.host !== 'string')
+    || (fact.confidence !== undefined && !CONFIDENCES.includes(fact.confidence as Confidence))) {
+    throw new Error('cyber-evidence: invalid dshCyberEvidence metadata in tool/result')
+  }
+  return {
+    id: fact.id as number,
+    created_at: fact.created_at,
+    kind: fact.kind as FactKind,
+    title: fact.title,
+    description: fact.description,
+    ...(fact.severity === undefined ? {} : { severity: fact.severity as Severity }),
+    ...(fact.host === undefined ? {} : { host: fact.host }),
+    ...(fact.confidence === undefined ? {} : { confidence: fact.confidence as Confidence }),
   }
 }
 
@@ -141,32 +171,50 @@ function normalize(row: FactRow): StoredFact {
 }
 
 /**
- * SQLite 证据存储：facts 主表 + FTS5 外部内容索引（双写，append-only，
- * 无删除路径故无同步触发器）。FTS5 检索把任意模型输入包成 phrase query，
+ * SQLite 证据存储：facts 主表 + FTS5 外部内容索引（同一事务写入，append-only，
+ * 无删除路径）。FTS5 检索把任意模型输入包成 phrase query，
  * 避免 MATCH 语法注入报错。
  */
 class EvidenceStore {
   private readonly db: DatabaseSync
+  private nextId: number
 
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true })
     this.db = new DatabaseSync(path)
     ensureEvidenceSchema(this.db)
+    const row = this.db.prepare('SELECT coalesce(max(id), 0) + 1 AS next_id FROM facts').get() as unknown as { next_id: number | bigint }
+    this.nextId = Number(row.next_id)
   }
 
   /**
-   * 写入一条事实（主表 + FTS 索引同一连接顺序双写）。
+   * 为一条待提交事实分配稳定 id。该方法不写数据库；标准 tool/result
+   * 事件提交后才由 {@link materialize} 写入物化视图。
    * @param fact - 工具参数形状的事实。
-   * @returns 完整入库行（含存储分配的 id 与 created_at），同时作会话事件负载。
+   * @returns 完整待提交行（含分配的 id 与 created_at）。
    */
-  record(fact: EvidenceFact): StoredFact {
-    const row = this.db.prepare(
-      'INSERT INTO facts (kind, severity, host, confidence, title, description) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, created_at',
-    ).get(fact.kind, fact.severity ?? null, fact.host ?? null, fact.confidence ?? null, fact.title, fact.description) as unknown as { id: number | bigint; created_at: string }
-    const id = Number(row.id)
-    this.db.prepare('INSERT INTO facts_fts (rowid, title, description, host) VALUES (?, ?, ?, ?)')
-      .run(id, fact.title, fact.description, fact.host ?? '')
-    return { id, created_at: row.created_at, ...fact }
+  reserve(fact: EvidenceFact): StoredFact {
+    const id = this.nextId
+    this.nextId += 1
+    return { id, created_at: new Date().toISOString(), ...fact }
+  }
+
+  /** Idempotently materialize one committed log fact into SQLite + FTS. */
+  materialize(fact: StoredFact): void {
+    const existing = this.get(fact.id)
+    if (existing !== undefined) {
+      const same = existing.created_at === fact.created_at
+        && existing.kind === fact.kind
+        && existing.title === fact.title
+        && existing.description === fact.description
+        && existing.severity === fact.severity
+        && existing.host === fact.host
+        && existing.confidence === fact.confidence
+      if (!same) throw new Error(`cyber-evidence: conflicting durable facts for id #${fact.id}`)
+      return
+    }
+    insertStoredFact(this.db, fact)
+    if (fact.id >= this.nextId) this.nextId = fact.id + 1
   }
 
   /**
@@ -211,6 +259,14 @@ class EvidenceStore {
       'SELECT id, kind, severity, host, confidence, title, description, created_at FROM facts ORDER BY id DESC LIMIT ?',
     ).all(limit) as unknown as FactRow[]).map(normalize)
     return { total: totalRow.n, byKind, bySeverity, latest }
+  }
+
+  /** Fetch one stored fact by id (typed validation tooling resolves its re-probe target here). */
+  get(id: number): StoredFact | undefined {
+    const row = this.db.prepare(
+      'SELECT id, kind, severity, host, confidence, title, description, created_at FROM facts WHERE id = ?',
+    ).get(id) as unknown as FactRow | undefined
+    return row === undefined ? undefined : normalize(row)
   }
 
   /** 全部事实（报告生成用），按 id 升序。 */
@@ -319,7 +375,7 @@ export function renderReport(facts: StoredFact[]): string {
  * 服务本身暴露给同组合的其他插件（阶段 4+ 的报告插件可复用检索）。
  */
 export default class EvidenceService extends Service {
-  static inject = ['tools', 'systemPrompt']
+  static inject = ['tools', 'systemPrompt', 'sessions']
   static Config: z<Config> = Config
 
   private readonly store: EvidenceStore
@@ -327,6 +383,20 @@ export default class EvidenceService extends Service {
   constructor(ctx: Context, config: Config) {
     super(ctx, 'evidence')
     this.store = new EvidenceStore(resolve(config.path ?? 'evidence/evidence.db'))
+
+    const materialize = (event: SessionEvent): void => {
+      const fact = evidenceFactFromEvent(event)
+      if (fact !== undefined) this.store.materialize(fact)
+    }
+    ctx.on('session/created', (session) => {
+      for (const event of session.events) materialize(event)
+    })
+    ctx.on('session/event', (_session, event) => {
+      materialize(event)
+    })
+    for (const session of ctx.sessions.list()) {
+      for (const event of session.events) materialize(event)
+    }
 
     ctx.tools.register(defineTool({
       name: 'generate_report',
@@ -368,7 +438,8 @@ export default class EvidenceService extends Service {
       description:
         'Record a structured engagement fact (vulnerability, credential, host, or service) into the '
         + 'persistent evidence store. Call this as soon as a finding is confirmed — the fact survives '
-        + 'context compaction and is full-text searchable via search_evidence.',
+        + 'context compaction and is full-text searchable via search_evidence. Call this tool directly; '
+        + 'it cannot be nested inside run_code because nested results do not carry durable metadata.',
       parameters: {
         kind: { type: 'string', required: true, enum: FACT_KINDS, description: 'Fact category.' },
         title: { type: 'string', required: true, description: 'One-line finding title.' },
@@ -384,17 +455,27 @@ export default class EvidenceService extends Service {
             id: { type: 'integer', required: true },
             kind: { type: 'string', required: true },
             title: { type: 'string', required: true },
+            description: { type: 'string', required: true },
+            created_at: { type: 'string', required: true },
+            severity: { type: 'string' },
+            host: { type: 'string' },
+            confidence: { type: 'string' },
           },
           additionalProperties: false,
         },
         render: (_args, value) => [{ type: 'text', text: `recorded ${value.kind} #${value.id}: ${value.title}` }],
+        presentationMeta: (_args, value) => ({
+          [EVIDENCE_META_KEY]: { version: 1, fact: value },
+        }),
       },
       execute: async (args, exec) => {
-        const row = this.store.record(args)
-        // 权威结构化副本（完整入库行，含 created_at）进会话日志——重放日志
-        // 即可字节级重建证据库（D11，scripts/rebuild-evidence.ts 验证）。
-        exec.agent?.session.append('evidence/record', { fact: row })
-        return { id: row.id, kind: row.kind, title: row.title }
+        if (exec.agent === undefined) {
+          throw new Error('record_evidence requires an agent session so its fact can enter the durable tool/result log')
+        }
+        if (exec.parent !== undefined) {
+          throw new Error('record_evidence must be called directly, not inside run_code, so its fact can enter the durable tool/result metadata')
+        }
+        return this.store.reserve(args)
       },
     }))
 
@@ -458,5 +539,15 @@ export default class EvidenceService extends Service {
 
   async* [Service.init](): AsyncGenerator<() => void, void, void> {
     yield () => this.store.close()
+  }
+
+  /**
+   * Fetch one stored fact by id. Public read API for fellow plugins in the
+   * composition: cyber-tools' validate_finding resolves its re-probe target
+   * here, and cyber-authorization resolves the same fact to scope-check that
+   * call. Read-only; writes stay behind record_evidence's logged path.
+   */
+  getFact(id: number): StoredFact | undefined {
+    return this.store.get(id)
   }
 }

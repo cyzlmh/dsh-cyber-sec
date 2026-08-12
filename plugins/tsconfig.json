@@ -23,6 +23,7 @@
     "cyber-authorization/index.ts",
     "cyber-bash-container/index.ts",
     "cyber-evidence/index.ts",
-    "cyber-skills/index.ts"
+    "cyber-skills/index.ts",
+    "cyber-tools/index.ts"
   ]
 }

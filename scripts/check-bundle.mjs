@@ -12,6 +12,7 @@ for (const name of [
   '@dsh-cyber-sec/plugins/cyber-authorization',
   '@dsh-cyber-sec/plugins/cyber-evidence',
   '@dsh-cyber-sec/plugins/cyber-skills',
+  '@dsh-cyber-sec/plugins/cyber-tools',
 ]) {
   if (!patch.includes(name)) throw new Error(`bundle patch is missing ${name}`)
 }

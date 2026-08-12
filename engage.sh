@@ -62,6 +62,11 @@ if [ "${1:-}" = "install" ]; then
       if (Array.isArray(bundles)) {
         m.dsh.profile.bundles = bundles.filter(name => name !== other)
         if (!m.dsh.profile.bundles.includes(target)) m.dsh.profile.bundles.push(target)
+        // 官方 headless bundle 提供 headless-runner 三行式，必须挂载在自研 bundle 之前
+        if (!m.dsh.profile.bundles.includes("@deepseek-ai/dsh-headless")) {
+          const i = m.dsh.profile.bundles.indexOf("@deepseek-ai/dsh-base")
+          m.dsh.profile.bundles.splice(i + 1, 0, "@deepseek-ai/dsh-headless")
+        }
       }
       fs.writeFileSync(path, JSON.stringify(m, null, 2) + "\n")
     ' "$BUNDLE_NAME" "$PROFILE_DIR/package.json"

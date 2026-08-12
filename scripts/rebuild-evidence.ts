@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * rebuild-evidence — 从会话日志重放 `evidence/record` 事件，重建 SQLite 证据库。
+ * rebuild-evidence — 从会话日志的标准 `tool/result.meta` 重建 SQLite 证据库。
  *
  * D11 不变量的验证工具：证据库 = 会话日志的物化视图。日志是唯一事实源；
  * 库损坏/丢失时本脚本可从任意 engagement 的 .sessions 根目录完整重建。
@@ -10,10 +10,8 @@
  *     --sessions <engagement>/.sessions --out /tmp/rebuilt.db \
  *     [--root main-session-<id>]
  *
- * 依赖 zstd CLI（会话日志为 session.jsonl.zstd）。事件按负载里的存储分配
- * id 全局排序——id 来自共享的活库，天然是跨会话的全局顺序。
- * created_at 随负载携带（插件 2026-08-09 起）；更早的事件缺该字段时以事件
- * time 合成（形状一致，值是近似）。
+ * 依赖 zstd CLI（会话日志为 session.jsonl.zstd）。事实按投影里的预分配 id
+ * 全局排序；id 从当前物化库的最大值继续，跨会话共享同一序列。
  *
  * --root：会话根目录可能混有多场 engagement（probe 目录反复用；产品布局
  * 一场一目录则无此问题）。指定主会话 id 后只重放其血缘——每个日志首行
@@ -25,15 +23,15 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { ensureEvidenceSchema, insertStoredFact } from '../plugins/cyber-evidence/index.ts'
+import { ensureEvidenceSchema, evidenceFactFromEvent, insertStoredFact } from '../plugins/cyber-evidence/index.ts'
+import type { StoredFact } from '../plugins/cyber-evidence/index.ts'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
 
 /** JSONL 会话事件信封里我们关心的最小形状。 */
 interface Envelope {
   type?: string
-  time?: number
   id?: string
   parentSession?: string
-  data?: { fact?: Record<string, unknown> & { id: number; created_at?: string } }
 }
 
 function parseArgs(argv: string[]): { sessions: string; out: string; root?: string } {
@@ -103,7 +101,7 @@ function lineageRoots(logs: { content: string }[]): Set<string> | undefined {
 const logs = collectLogs(sessions).map(path => ({ path, content: readLog(path) }))
 const lineage = lineageRoots(logs)
 
-const byId = new Map<number, { fact: Record<string, unknown>; source: string }>()
+const byId = new Map<number, { fact: StoredFact; source: string }>()
 let files = 0
 for (const { path: log, content } of logs) {
   const lines = content.split('\n')
@@ -111,22 +109,19 @@ for (const { path: log, content } of logs) {
   if (lineage !== undefined && (header.id === undefined || !lineage.has(header.id))) continue
   files += 1
   for (const line of lines) {
-    if (!line.includes('evidence/record')) continue
-    const event = JSON.parse(line) as Envelope
-    const fact = event.data?.fact
-    if (event.type !== 'evidence/record' || fact === undefined) continue
-    // 早期事件负载无 created_at：以事件 time 合成同形状近似值。
-    const createdAt = fact.created_at ?? new Date(event.time ?? 0).toISOString()
-    const stored = { ...fact, created_at: createdAt }
-    const existing = byId.get(fact.id)
+    if (!line.includes('dshCyberEvidence')) continue
+    const event = JSON.parse(line) as SessionEvent
+    const stored = evidenceFactFromEvent(event)
+    if (stored === undefined) continue
+    const existing = byId.get(stored.id)
     if (existing !== undefined) {
       // 同 id 重复（投影副本是常态）：内容必须一致，否则血缘混杂，拒绝重建。
       if (JSON.stringify(existing.fact) !== JSON.stringify(stored)) {
-        throw new Error(`conflicting facts for id #${fact.id}: ${existing.source} vs ${log}`)
+        throw new Error(`conflicting facts for id #${stored.id}: ${existing.source} vs ${log}`)
       }
       continue
     }
-    byId.set(fact.id, { fact: stored, source: log })
+    byId.set(stored.id, { fact: stored, source: log })
   }
 }
 const facts = [...byId.values()].map(entry => entry.fact)
@@ -135,7 +130,7 @@ const facts = [...byId.values()].map(entry => entry.fact)
 const db = new DatabaseSync(out)
 ensureEvidenceSchema(db)
 for (const fact of facts) {
-  insertStoredFact(db, fact as Parameters<typeof insertStoredFact>[1])
+  insertStoredFact(db, fact)
 }
 db.close()
 

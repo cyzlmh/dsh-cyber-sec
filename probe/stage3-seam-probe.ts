@@ -1,7 +1,7 @@
 /**
  * 阶段 3 seam 级探针：证据域（无 LLM，直接断言插件行为）。
  *
- * 组合：裸 cordis Context + dsh-system-prompt + dsh-tools + cyber-evidence，
+ * 组合：裸 cordis Context + dsh-session + dsh-system-prompt + dsh-tools + cyber-evidence，
  * 验证点（docs/roadmap.md 阶段 3）：
  *  1. 工具注册：record_evidence / search_evidence 进入 ctx.tools
  *  2. 记录 → FTS 检索 roundtrip（含 kind 过滤、空命中）
@@ -10,8 +10,8 @@
  *  5. 持久化：关闭重开同一路径，数据仍在
  *  6. 输出 schema 边界：NULL severity/host 不违反 schema（归一化为 absent）
  *
- * 会话事件（evidence/record 随工具调用 append）在组合级探针验证
- * （seam 层无 agent，execute 走 agentless 路径跳过 append——这本身就是契约）。
+ * record_evidence 的完整事实经标准 tool/result.meta 提交；SQLite 监听该
+ * session/event 后物化。末尾用同一日志 seed 一座空库，验证恢复与重建。
  *
  * Run（自包含：dsh 依赖解析到 plugins/node_modules，经 probe/tsconfig.json paths）：
  *   cd plugins && TSX_TSCONFIG_PATH=../probe/tsconfig.json node --import tsx/esm ../probe/stage3-seam-probe.ts
@@ -19,35 +19,90 @@
 
 import assert from 'node:assert/strict'
 import { renderReport } from '../plugins/cyber-evidence/index.ts'
-import { rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRegistry from '@deepseek-ai/dsh-tools'
-import { CallId } from '@deepseek-ai/dsh-llm'
+import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { CallId, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import EvidenceService from '../plugins/cyber-evidence/index.ts'
 
 const DB = '/tmp/dsh-cyber-sec-stage3/evidence.db'
-rmSync(DB, { force: true })
+const REBUILT_DB = '/tmp/dsh-cyber-sec-stage3/rebuilt.db'
+const LATE_MOUNT_DB = '/tmp/dsh-cyber-sec-stage3/late-mount.db'
+const SCRIPT_DB = '/tmp/dsh-cyber-sec-stage3/rebuilt-by-script.db'
+rmSync('/tmp/dsh-cyber-sec-stage3', { recursive: true, force: true })
 
 const ctx = new Context()
+await ctx.plugin(SessionStore)
 await ctx.plugin(SystemPrompt)
 await ctx.plugin(ToolRegistry)
 await ctx.plugin(EvidenceService, { path: DB, blackboardLimit: 5 })
+const session = ctx.sessions.create(SessionId('stage3-recording'))
+let turn = 0
 
-/** 直接经 registry 派发一次工具调用（agentless）。 */
+/** 经 registry 派发；写工具同时模拟 agent-loop 的标准 tool/result 提交。 */
 async function call(name: string, args: unknown) {
+  const callId = CallId(`probe-${Math.random().toString(36).slice(2)}`)
+  const recording = name === 'record_evidence'
+  let callSeq: number | undefined
+  if (recording) {
+    turn += 1
+    session.append('turn/start', { turn })
+    session.append('step/start', { turn, step: 1 })
+    callSeq = session.append('tool/call', {
+      turn,
+      step: 1,
+      callId,
+      name,
+      arguments: JSON.stringify(args),
+    }).seq
+  }
   const result = await ctx.tools.execute({
-    callId: CallId(`probe-${Math.random().toString(36).slice(2)}`),
+    callId,
     name,
     arguments: args,
+    ...(recording ? { agent: { session } as never } : {}),
     signal: AbortSignal.timeout(5000),
   })
+  if (recording) {
+    session.append('tool/result', {
+      turn,
+      step: 1,
+      message: createToolResultMessage({ callId, content: result.content, isError: result.isError }),
+      ...result.meta === undefined ? {} : { meta: result.meta },
+    }, { surfaceOp: 'append', sourceEventSeqs: [callSeq!] })
+    session.append('step/end', { turn, step: 1 })
+    session.append('turn/end', { turn, reason: { kind: 'completed' } })
+  }
   return result
 }
 
 // 1. 工具注册
 assert.ok(ctx.tools.get('record_evidence') !== undefined, 'record_evidence registered')
 assert.ok(ctx.tools.get('search_evidence') !== undefined, 'search_evidence registered')
+const unlogged = await ctx.tools.execute({
+  callId: CallId('probe-agentless-record'),
+  name: 'record_evidence',
+  arguments: { kind: 'host', title: 'must not persist', description: 'agentless write' },
+  signal: AbortSignal.timeout(5000),
+})
+assert.equal(unlogged.isError, true, 'record_evidence rejects writes without a durable agent session')
+const nested = await ctx.tools.execute({
+  callId: CallId('probe-nested-record'),
+  name: 'record_evidence',
+  arguments: { kind: 'host', title: 'must not persist', description: 'nested Code Mode write' },
+  agent: { session } as never,
+  parent: Symbol('run_code') as never,
+  signal: AbortSignal.timeout(5000),
+})
+assert.equal(nested.isError, true, 'record_evidence rejects nested Code Mode writes')
+assert.match(
+  nested.content.map(block => block.type === 'text' ? block.text : '').join(''),
+  /must be called directly, not inside run_code/,
+  'nested rejection tells the caller how to persist the fact',
+)
 console.log('✅ 1. 工具注册: record_evidence + search_evidence')
 
 // 2. 记录 → 检索 roundtrip
@@ -96,6 +151,7 @@ console.log('✅ 3. FTS 安全与多词 AND（引号包裹 + 分词）')
 // 4. 黑板：assemble 前后对比
 // （探针在记录后运行——另开干净 ctx 验证记录前的空态）
 const ctx2 = new Context()
+await ctx2.plugin(SessionStore)
 await ctx2.plugin(SystemPrompt)
 await ctx2.plugin(ToolRegistry)
 await ctx2.plugin(EvidenceService, { path: '/tmp/dsh-cyber-sec-stage3/empty.db' })
@@ -113,6 +169,7 @@ console.log('✅ 4. 黑板 context：空库不贡献，记录后 assemble 含计
 // 5. 持久化：重开同一路径
 {
   const ctx3 = new Context()
+  await ctx3.plugin(SessionStore)
   await ctx3.plugin(SystemPrompt)
   await ctx3.plugin(ToolRegistry)
   const service = await ctx3.plugin(EvidenceService, { path: DB })
@@ -188,5 +245,69 @@ assert.match(md, /负结果（negative，1）/, 'negative section')
 assert.match(md, /业务影响（待补写）/, 'impact placeholder present')
 assert.ok(!md.includes('desc three\n\n## 确认发现'), 'tentative excluded from confirmed section')
 console.log('✅ 8. generate_report：骨架渲染 + renderReport 分区/标记')
+
+// 9. 可恢复性：日志只含宿主已知事件；一座空 SQLite 可从 seed 自动物化。
+assert.ok(session.events.every(event => event.type !== 'evidence/record' && event.type !== 'authorization/check'), 'plugin emits no private session event types')
+assert.ok(session.events.some(event => event.type === 'tool/result'
+  && typeof event.data.meta === 'object'
+  && event.data.meta !== null
+  && 'dshCyberEvidence' in event.data.meta), 'full fact is durable in tool/result.meta')
+const ctx4 = new Context()
+await ctx4.plugin(SessionStore)
+await ctx4.plugin(SystemPrompt)
+await ctx4.plugin(ToolRegistry)
+await ctx4.plugin(EvidenceService, { path: REBUILT_DB })
+ctx4.sessions.create(SessionId('stage3-resumed'), { seed: session.events })
+const rebuilt = await ctx4.tools.execute({
+  callId: CallId('probe-rebuilt'),
+  name: 'search_evidence',
+  arguments: { query: 'XSS' },
+  signal: AbortSignal.timeout(5000),
+})
+assert.match(
+  rebuilt.content.map(block => block.type === 'text' ? block.text : '').join(''),
+  /Reflected XSS/,
+  'seeded session rematerializes an empty SQLite view',
+)
+const late = new Context()
+await late.plugin(SessionStore)
+late.sessions.create(SessionId('stage3-before-evidence'), { seed: session.events })
+await late.plugin(SystemPrompt)
+await late.plugin(ToolRegistry)
+await late.plugin(EvidenceService, { path: LATE_MOUNT_DB })
+const lateResult = await late.tools.execute({
+  callId: CallId('probe-late-mount'),
+  name: 'search_evidence',
+  arguments: { query: 'XSS' },
+  signal: AbortSignal.timeout(5000),
+})
+assert.match(lateResult.content.map(block => block.type === 'text' ? block.text : '').join(''), /Reflected XSS/)
+console.log('✅ 9. 可恢复性：仅标准事件 + seed/late-mount 重建 SQLite')
+
+// 10. 运维重建脚本读取真实 JSONL 信封并生成可查询数据库。
+const logDir = '/tmp/dsh-cyber-sec-stage3/sessions/stage3-recording'
+mkdirSync(logDir, { recursive: true })
+writeFileSync(`${logDir}/session.jsonl`, [
+  JSON.stringify({ type: 'session', id: 'stage3-recording' }),
+  ...session.events.map(event => JSON.stringify(event)),
+].join('\n') + '\n')
+execFileSync(process.execPath, [
+  '--import', 'tsx/esm', '../scripts/rebuild-evidence.ts',
+  '--sessions', '/tmp/dsh-cyber-sec-stage3/sessions',
+  '--out', SCRIPT_DB,
+], { stdio: 'pipe' })
+const ctx5 = new Context()
+await ctx5.plugin(SessionStore)
+await ctx5.plugin(SystemPrompt)
+await ctx5.plugin(ToolRegistry)
+await ctx5.plugin(EvidenceService, { path: SCRIPT_DB })
+const scripted = await ctx5.tools.execute({
+  callId: CallId('probe-script-rebuilt'),
+  name: 'search_evidence',
+  arguments: { query: 'SSRF' },
+  signal: AbortSignal.timeout(5000),
+})
+assert.match(scripted.content.map(block => block.type === 'text' ? block.text : '').join(''), /Possible SSRF/)
+console.log('✅ 10. rebuild-evidence：JSONL 日志重建产物可查询')
 
 console.log('\n阶段 3 seam 探针全部通过 ✔')
