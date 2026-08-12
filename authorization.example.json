@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "_note": "scan_ports 无 HTTP 方法语义：guard 一律以 method GET 评估端口扫描，methods 必须含 GET 扫描才会放行。",
   "targets": [
     {
       "domain": "app.example.test",

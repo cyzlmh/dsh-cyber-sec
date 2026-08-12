@@ -26,6 +26,7 @@ assert.throws(() => validateScanTarget('10.0.0.0/24'), /IPv4 address or domain/)
 assert.throws(() => validateScanTarget('*.example.test'), /IPv4 address or domain/)
 assert.throws(() => validatePortsSpec('80; id'), /nmap spec/)
 assert.throws(() => validatePortsSpec('0-99999'), /nmap spec|invalid port/)
+assert.throws(() => validatePortsSpec('0'), /nmap spec/)
 assert.equal(validatePortsSpec('top-1000'), 'top-1000')
 assert.equal(validateScanTarget('APP.Example.TEST'), 'app.example.test')
 
@@ -46,6 +47,13 @@ assert.match(probe, /-H 'X-Test: a'\\''b'/)
 assert.match(probe, /'https:\/\/app\.example\.test\/api'/)
 assert.match(buildProbeCommand('https://app.example.test/', 'GET', undefined, true), /-I/)
 assert.throws(() => validateHeader("Bad\r\nInjected: x"), /Name: value/)
+
+// HEAD maps to -I, never `-X HEAD` (curl would wait for a Content-Length body
+// that never arrives — exit 18 or a max-time timeout). Other methods keep -X.
+const headProbe = buildProbeCommand('https://app.example.test/api', 'HEAD', undefined, false)
+assert.match(headProbe, /-I/)
+assert.ok(!headProbe.includes('-X'))
+assert.match(buildProbeCommand('https://app.example.test/api', 'POST', undefined, false), /-X POST/)
 
 // --- Parsers: structured output from real tool output shapes. ---
 

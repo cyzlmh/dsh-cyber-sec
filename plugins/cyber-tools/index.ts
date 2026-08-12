@@ -163,10 +163,12 @@ export interface HttpObservation {
  * Build the curl command line for one probe. `-i` keeps response headers on
  * stdout for parsing; redirects are never followed (`-L` is absent by
  * design); `--max-time` bounds the server-side wait below the tool timeout.
+ * HEAD maps to `-I`, never `-X HEAD`: with `-X HEAD` curl still waits for a
+ * Content-Length body that never arrives (exit 18 or a max-time timeout).
  */
 export function buildProbeCommand(url: string, method: ProbeMethod, headers: string[] | undefined, headOnly: boolean): string {
   const headerFlags = (headers ?? []).map(header => `-H ${shq(header)}`)
-  const headFlag = headOnly ? '-I' : `-X ${method}`
+  const headFlag = headOnly || method === 'HEAD' ? '-I' : `-X ${method}`
   return ['curl', '-sS', '-i', headFlag, '--max-time', '25', ...headerFlags, shq(url)].join(' ')
 }
 

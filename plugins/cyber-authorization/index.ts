@@ -247,7 +247,7 @@ function requestFromUrl(raw: string, method: string): NetworkRequest | undefined
 
 const ALL_PORTS: number[] = Array.from({ length: 65535 }, (_, index) => index + 1)
 
-/** Parse an nmap/masscan port spec: single ports, comma lists, ranges, `-` for all. Unparseable specs return undefined (fail-closed upstream). */
+/** Parse an nmap/masscan port spec: single ports, comma lists, ranges, `-` for all. Unparseable or out-of-range specs return undefined (fail-closed upstream). */
 export function parsePortSpec(spec: string): number[] | undefined {
   if (spec === '-') return ALL_PORTS
   const ports = new Set<number>()
@@ -259,7 +259,11 @@ export function parsePortSpec(spec: string): number[] | undefined {
       if (hi < lo || lo < 1 || hi > 65535) return undefined
       for (let port = lo; port <= hi; port += 1) ports.add(port)
     } else if (/^\d{1,5}$/.test(part)) {
-      ports.add(positivePort(Number(part)))
+      // Out-of-range single ports return undefined like any other bad spec:
+      // throwing here would bypass the structured deny and its audit event.
+      const port = Number(part)
+      if (port < 1 || port > 65535) return undefined
+      ports.add(port)
     } else {
       return undefined
     }

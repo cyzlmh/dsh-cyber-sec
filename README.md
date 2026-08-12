@@ -3,7 +3,7 @@
 dsh（DeepSeek Harness）生态的授权渗透测试 agent —— 以 profile bundle 形态运行在
 `dsh --profile cyber-sec` 之上：容器化 bash 执行后端、engagement 级技术授权
 guard、SQLite 证据域（FTS + 黑板）、21 个网安技能（默认安全档 8 个）、7 个专项
-子代理。自有代码 5 个插件（~1.3k 行）+ 声明式组合，其余全部 dsh 能力配置。
+子代理。自有代码 5 个插件（~1.9k 行）+ 声明式组合，其余全部 dsh 能力配置。
 
 > **合规红线（硬约束，先于一切使用）**
 > - 仅对**书面授权**目标使用；授权范围是硬约束，由 guard 强制，不由模型自决。
@@ -93,6 +93,8 @@ engagement 目录即工作区与授权根：
   自动恢复容器路径。**生产 engagement 建议使用 docker**（隔离是防线之一）。
 - **授权 guard**：`cyber-authorization` 以 monotonic `tools.guard` 覆盖 bash、
   web_fetch 与 typed domain tools（含全部子代理），目标外的命令/请求在工具层被拒，不依赖模型自觉。
+  约定：`scan_ports` 无 HTTP 语义，guard 一律以 method `GET` 评估——scope 的 `methods`
+  必须含 `GET` 端口扫描才会放行（端口子集判定不变）。
 
 ## 故障排查
 
