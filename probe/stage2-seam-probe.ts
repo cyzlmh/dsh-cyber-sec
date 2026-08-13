@@ -15,7 +15,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, rmSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
-import LocalSubprocessService from '@deepseek-ai/dsh-subprocess-local'
+import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import ContainerBashExecutor from '../plugins/cyber-bash-container/index.ts'
 
 const image = process.env.CYBER_IMAGE ?? 'cyberstrike-kali:latest'
@@ -26,7 +26,7 @@ rmSync(HOST_MOUNT, { recursive: true, force: true })
 rmSync(HOST_MOUNT_RO, { recursive: true, force: true })
 
 const ctx = new Context()
-const subprocessFiber = await ctx.plugin(LocalSubprocessService)
+const subprocessFiber = await ctx.plugin(LocalSubprocessRuntime)
 await ctx.plugin(ContainerBashExecutor, {
   image,
   container,
@@ -36,13 +36,13 @@ await ctx.plugin(ContainerBashExecutor, {
     { host: HOST_MOUNT_RO, container: '/mnt/ro', readonly: true },
   ],
 })
-const bash = ctx.bash
+const shell = ctx.shell
 
 // D4: the executor advertises the virtual confining mode permission requires.
-assert.equal(bash.sandboxMode, 'workspace-write', 'sandboxMode advertisement')
+assert.equal(shell.sandboxMode, 'workspace-write', 'sandboxMode advertisement')
 
 // 1. Foreground run: output, exit code, fixed container workdir.
-const hello = await bash.run(bash.resolve({ command: 'whoami && pwd && grep -o ' + "'^ID=.*' /etc/os-release" }))
+const hello = await shell.run(shell.resolve({ command: 'whoami && pwd && grep -o ' + "'^ID=.*' /etc/os-release" }))
 assert.equal(hello.exitCode, 0, 'foreground exit code')
 assert.match(hello.stdout.text, /root/, 'runs as container user')
 assert.match(hello.stdout.text, /\/work/, 'fixed container workdir')
@@ -52,7 +52,7 @@ console.log('✅ 1. foreground run:', JSON.stringify(hello.stdout.text.trim()))
 
 // 2. Explicit env crosses the boundary via docker exec -e; ambient host env does not.
 process.env.PROBE_AMBIENT_SECRET = 'must-not-cross'
-const env = await bash.run(bash.resolve({
+const env = await shell.run(shell.resolve({
   command: 'echo "explicit=$PROBE_EXPLICIT ambient=${PROBE_AMBIENT_SECRET:-<absent>}"',
   env: { PROBE_EXPLICIT: 'crossed' },
 }))
@@ -61,14 +61,14 @@ assert.match(env.stdout.text, /ambient=<absent>/, 'ambient host env stays out')
 console.log('✅ 2. env boundary:', JSON.stringify(env.stdout.text.trim()))
 
 // 3. Explicit stdin is forwarded to the command.
-const stdin = await bash.run(bash.resolve({ command: 'cat', stdin: 'via-stdin\n' }))
+const stdin = await shell.run(shell.resolve({ command: 'cat', stdin: 'via-stdin\n' }))
 assert.equal(stdin.stdout.text, 'via-stdin\n', 'stdin forwarded')
 console.log('✅ 3. stdin forwarding')
 
 // 4. Timeout kill: the executor deadline kills a sleeping command — and the
 // container-side orphan is reaped via the pidfile side channel (docker exec
 // forwards no signal on client death; see plugin docs).
-const timeout = await bash.run(bash.resolve({ command: 'sleep 30', timeoutMs: 1_000 }))
+const timeout = await shell.run(shell.resolve({ command: 'sleep 30', timeoutMs: 1_000 }))
 assert.equal(timeout.timedOut, true, 'timeout classification')
 assert.equal(timeout.exitCode, null, 'killed command reports null exit code (bash-local parity)')
 assert.equal(timeout.signal, 'SIGTERM', 'killed command reports the terminating signal')
@@ -80,7 +80,7 @@ console.log('✅ 4. timeout kill + orphan reap:', JSON.stringify({ timedOut: tim
 // the regression guard for the setsid-fork tail loss: without --wait the
 // daemon ends the attach session when the setsid parent exits and the final
 // line is dropped (empirical, composition-level finding).
-const proc = bash.start(bash.resolve({ command: 'for i in 1 2 3; do echo tick$i; sleep 1; done' }))
+const proc = shell.start(shell.resolve({ command: 'for i in 1 2 3; do echo tick$i; sleep 1; done' }))
 assert.equal(proc.status, 'running', 'background starts running')
 await proc.done
 let accumulated = ''
@@ -96,7 +96,7 @@ console.log('✅ 5. background lifecycle + tail-delivery regression')
 
 // 6. Kill: kill() terminates a sleeping background process, idempotent —
 // and the container-side process group is reaped too.
-const sleeper = bash.start(bash.resolve({ command: 'sleep 25' }))
+const sleeper = shell.start(shell.resolve({ command: 'sleep 25' }))
 assert.equal(sleeper.kill(), true, 'first kill reports termination')
 assert.equal(sleeper.kill(), false, 'kill is idempotent')
 await sleeper.done
@@ -113,14 +113,14 @@ assert.equal(inspect, image, 'container runs the configured image')
 console.log('✅ 7. container image matches config')
 
 // 8. Volume mounts: container writes land host-side; read-only enforced.
-const mounted = await bash.run(bash.resolve({ command: 'echo artifact-from-container > /mnt/engagement/result.txt' }))
+const mounted = await shell.run(shell.resolve({ command: 'echo artifact-from-container > /mnt/engagement/result.txt' }))
 assert.equal(mounted.exitCode, 0, 'mount write succeeds')
 assert.equal(
   readFileSync(`${HOST_MOUNT}/result.txt`, 'utf8').trim(),
   'artifact-from-container',
   'container artifact visible on host',
 )
-const roWrite = await bash.run(bash.resolve({ command: 'touch /mnt/ro/should-fail 2>&1 || echo RO-DENIED' }))
+const roWrite = await shell.run(shell.resolve({ command: 'touch /mnt/ro/should-fail 2>&1 || echo RO-DENIED' }))
 assert.match(roWrite.stdout.text, /RO-DENIED/, 'read-only mount refuses writes')
 console.log('✅ 8. 卷挂载：容器写入宿主可见 + 只读强制')
 

@@ -95,6 +95,6 @@ assert.equal(httpTruncated.title, undefined)
 // The probe Context fakes do not enforce inject; the real cordis runtime throws
 // "cannot get property X without inject" at load. Regression: cyber-tools once
 // declared ['bash'] while registering three tools through ctx.tools.
-assert.deepEqual([...cyberToolsInject].sort(), ['bash', 'tools'])
+assert.deepEqual([...cyberToolsInject].sort(), ['shell', 'tools'])
 
 console.log('tools seam probe passed: command builders, whitelists, quoting, nmap/curl parsers, inject declaration')

@@ -46,12 +46,12 @@ function sleepMs(ms: number): void {
 if (process.env.CYBER_LIFELINE_HOST === '1') {
   // Host = dsh analog: boot the real plugin ephemeral, prove exec works, idle.
   const { Context } = await import('@deepseek-ai/cordis')
-  const { default: LocalSubprocessService } = await import('@deepseek-ai/dsh-subprocess-local')
+  const { default: LocalSubprocessRuntime } = await import('@deepseek-ai/dsh-subprocess-local')
   const { default: ContainerBashExecutor } = await import('../plugins/cyber-bash-container/index.ts')
   const ctx = new Context()
-  await ctx.plugin(LocalSubprocessService)
+  await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(ContainerBashExecutor, { image, container, ephemeral: true })
-  const result = await ctx.bash.run(ctx.bash.resolve({ command: 'echo exec-ok' }))
+  const result = await ctx.shell.run(ctx.shell.resolve({ command: 'echo exec-ok' }))
   writeFileSync(statusFile, `READY exit=${result.exitCode} out=${result.stdout.text.trim()}`)
   setInterval(() => {}, 1 << 30) // idle until the parent SIGKILLs us
 } else {

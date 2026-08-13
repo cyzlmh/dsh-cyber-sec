@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRegistry from '@deepseek-ai/dsh-tools'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import { CallId, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import EvidenceService from '../plugins/cyber-evidence/index.ts'
@@ -37,7 +37,7 @@ rmSync('/tmp/dsh-cyber-sec-stage3', { recursive: true, force: true })
 const ctx = new Context()
 await ctx.plugin(SessionStore)
 await ctx.plugin(SystemPrompt)
-await ctx.plugin(ToolRegistry)
+await ctx.plugin(ToolRuntime)
 await ctx.plugin(EvidenceService, { path: DB, blackboardLimit: 5 })
 const session = ctx.sessions.create(SessionId('stage3-recording'))
 let turn = 0
@@ -153,7 +153,7 @@ console.log('✅ 3. FTS 安全与多词 AND（引号包裹 + 分词）')
 const ctx2 = new Context()
 await ctx2.plugin(SessionStore)
 await ctx2.plugin(SystemPrompt)
-await ctx2.plugin(ToolRegistry)
+await ctx2.plugin(ToolRuntime)
 await ctx2.plugin(EvidenceService, { path: '/tmp/dsh-cyber-sec-stage3/empty.db' })
 const emptyAssembly = await ctx2.systemPrompt.assemble({})
 const emptyContexts = emptyAssembly.contexts.filter(c => c.name === 'cyber-evidence:blackboard')
@@ -171,7 +171,7 @@ console.log('✅ 4. 黑板 context：空库不贡献，记录后 assemble 含计
   const ctx3 = new Context()
   await ctx3.plugin(SessionStore)
   await ctx3.plugin(SystemPrompt)
-  await ctx3.plugin(ToolRegistry)
+  await ctx3.plugin(ToolRuntime)
   const service = await ctx3.plugin(EvidenceService, { path: DB })
   const again = await ctx3.tools.execute({
     callId: CallId('probe-reopen'),
@@ -255,7 +255,7 @@ assert.ok(session.events.some(event => event.type === 'tool/result'
 const ctx4 = new Context()
 await ctx4.plugin(SessionStore)
 await ctx4.plugin(SystemPrompt)
-await ctx4.plugin(ToolRegistry)
+await ctx4.plugin(ToolRuntime)
 await ctx4.plugin(EvidenceService, { path: REBUILT_DB })
 ctx4.sessions.create(SessionId('stage3-resumed'), { seed: session.events })
 const rebuilt = await ctx4.tools.execute({
@@ -273,7 +273,7 @@ const late = new Context()
 await late.plugin(SessionStore)
 late.sessions.create(SessionId('stage3-before-evidence'), { seed: session.events })
 await late.plugin(SystemPrompt)
-await late.plugin(ToolRegistry)
+await late.plugin(ToolRuntime)
 await late.plugin(EvidenceService, { path: LATE_MOUNT_DB })
 const lateResult = await late.tools.execute({
   callId: CallId('probe-late-mount'),
@@ -299,7 +299,7 @@ execFileSync(process.execPath, [
 const ctx5 = new Context()
 await ctx5.plugin(SessionStore)
 await ctx5.plugin(SystemPrompt)
-await ctx5.plugin(ToolRegistry)
+await ctx5.plugin(ToolRuntime)
 await ctx5.plugin(EvidenceService, { path: SCRIPT_DB })
 const scripted = await ctx5.tools.execute({
   callId: CallId('probe-script-rebuilt'),

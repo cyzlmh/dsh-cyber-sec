@@ -9,7 +9,7 @@
  * place a shell command is built — behind strict character whitelists and
  * single-quote escaping, so argument values can never become shell syntax.
  *
- * Tools (all execute through `ctx.bash` — the container executor in the
+ * Tools (all execute through `ctx.shell` — the container executor in the
  * shipped composition, the honest host fallback otherwise):
  *
  *  - `scan_ports {target, ports, rate?}` — nmap `-Pn --open` with a grepable
@@ -27,7 +27,7 @@
  *
  * Scope enforcement happens at the tool-call boundary in cyber-authorization
  * (typed args for scan_ports/http_probe; evidence lookup for
- * validate_finding). Internal `ctx.bash` runs never re-enter the tool
+ * validate_finding). Internal `ctx.shell` runs never re-enter the tool
  * pipeline, so there is exactly one authorization decision per model call.
  *
  * nmap only, no masscan: one output parser keeps the seam honest and rate
@@ -47,11 +47,11 @@
 import { isIP } from 'node:net'
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import type { CollectedOutput } from '@deepseek-ai/dsh-bash'
+import type { CollectedOutput } from '@deepseek-ai/dsh-shell'
 import { parsePortSpec } from '../cyber-authorization/index.js'
 
 export const name = 'cyber-tools'
-export const inject = ['tools', 'bash']
+export const inject = ['tools', 'shell']
 
 /** Minimal evidence-service surface this plugin reads (target resolution). */
 interface EvidenceLookup {
@@ -232,8 +232,8 @@ function validateUrl(raw: string): string {
 export function apply(ctx: Context): void {
   /** Run one command through the bash seam and return stdout/stderr captures. */
   async function run(request: { command: string; timeoutMs: number }, signal: AbortSignal): Promise<{ exitCode: number | null; stdout: CollectedOutput; stderr: CollectedOutput }> {
-    const spec = ctx.bash.resolve({ command: request.command, timeoutMs: request.timeoutMs, signal })
-    const result = await ctx.bash.run(spec)
+    const spec = ctx.shell.resolve({ command: request.command, timeoutMs: request.timeoutMs, signal })
+    const result = await ctx.shell.run(spec)
     return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }
   }
 

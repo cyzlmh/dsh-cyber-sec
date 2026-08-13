@@ -9,7 +9,7 @@
 
 # 1. 执行后端替换：patch 语义不能改行的 name（name mismatch 即跳过），
 # 故禁用 base 的 bash-sandbox 行（宿主 Seatbelt 执行器），insert 我们的容器
-# 执行器——两者都提供 ctx.bash，禁用后只剩我们。调用目录 = engagement
+# 执行器——两者都提供 ctx.shell，禁用后只剩我们。调用目录 = engagement
 # 工作区（dsh CLI 语义），同名路径挂载进容器，宿主 fs 工具与容器 bash 操作
 # 同一批文件——幻影路径结构性消除。容器名按目录 basename 派生：不同 basename
 # 并行安全；同 basename（不同父目录）撞名，ephemeral 档 fail-loud 不误杀活容器
@@ -26,7 +26,7 @@
     defaultPreset: 'workspace-write'
 
 - insert:
-    - id: bash
+    - id: shell
       name: '@dsh-cyber-sec/plugins/cyber-bash-container'
       config:
         image: 'cyberstrike-kali:latest'
@@ -94,7 +94,7 @@
 
     # 4b. typed domain tools（Phase 1）：scan_ports / http_probe / validate_finding。
     # 结构化参数在工具边界被 authorization guard 做参数级授权（validate_finding
-    # 经 evidence 服务解析目标）；内部经 ctx.bash 进容器执行，不再过工具管线。
+    # 经 evidence 服务解析目标）；内部经 ctx.shell 进容器执行，不再过工具管线。
     # 需排在 evidence 之后：guard 与工具都在调用期读 ctx.evidence。
     - id: cyber-tools
       name: '@dsh-cyber-sec/plugins/cyber-tools'

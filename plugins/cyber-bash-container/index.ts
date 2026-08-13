@@ -1,5 +1,5 @@
 /**
- * Container implementation of the bash executor seam (`ctx.bash`): every
+ * Container implementation of the bash executor seam (`ctx.shell`): every
  * command runs as `docker exec` inside one persistent container. Extends the
  * local executor so output caps, spill files, SIGTERM→SIGKILL escalation, and
  * timeout/abort cause classification are inherited unchanged — only the argv
@@ -47,7 +47,7 @@ import { mkdirSync, realpathSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import type { BashExecSpec, BashProcess, BashRunResult } from '@deepseek-ai/dsh-bash'
+import type { ShellExecSpec, ShellProcess, ShellRunResult } from '@deepseek-ai/dsh-shell'
 import type { Config as LocalConfig } from '@deepseek-ai/dsh-bash-local'
 import { ENV_OVERRIDES, LocalBashExecutor } from '@deepseek-ai/dsh-bash-local'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
@@ -196,7 +196,7 @@ export class ContainerBashExecutor extends LocalBashExecutor {
     }
   }
 
-  override async run(spec: BashExecSpec): Promise<BashRunResult> {
+  override async run(spec: ShellExecSpec): Promise<ShellRunResult> {
     if (this.degraded && !this.tryRecover()) return super.run(spec)
     const execId = randomUUID()
     const result = await this.runArgv(spec, this.execArgv(spec, execId))
@@ -217,7 +217,7 @@ export class ContainerBashExecutor extends LocalBashExecutor {
     return { ...result, sandbox: { mode: CONTAINER_SANDBOX_MODE, denied: false } }
   }
 
-  override start(spec: BashExecSpec): BashProcess {
+  override start(spec: ShellExecSpec): ShellProcess {
     if (this.degraded && !this.tryRecover()) return super.start(spec)
     const execId = randomUUID()
     const proc = this.startArgv(spec, this.execArgv(spec, execId))
@@ -246,7 +246,7 @@ export class ContainerBashExecutor extends LocalBashExecutor {
   }
 
   /** Stamp the confinement fact on background settlement (the local executor's subclass hook). */
-  protected override onProcessDone(proc: BashProcess): void {
+  protected override onProcessDone(proc: ShellProcess): void {
     proc.sandbox = { mode: CONTAINER_SANDBOX_MODE, denied: false }
   }
 
@@ -268,7 +268,7 @@ export class ContainerBashExecutor extends LocalBashExecutor {
    * backgrounding — a `&` child would lose stdin (non-interactive bash
    * redirects background stdin from /dev/null).
    */
-  private execArgv(spec: BashExecSpec, execId: string): string[] {
+  private execArgv(spec: ShellExecSpec, execId: string): string[] {
     const env = { ...ENV_OVERRIDES, ...spec.env, ...spec.dshEnv }
     const envFlags = Object.entries(env).flatMap(([key, value]) => ['-e', `${key}=${value}`])
     const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`

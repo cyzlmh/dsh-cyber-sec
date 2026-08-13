@@ -71,7 +71,10 @@ if [ "${1:-}" = "install" ]; then
       fs.writeFileSync(path, JSON.stringify(m, null, 2) + "\n")
     ' "$BUNDLE_NAME" "$PROFILE_DIR/package.json"
   fi
-  rm -rf "$PROFILE_PKGS/bundle" "$PROFILE_PKGS/bundle-redteam"
+  # 清包目录强制重解包：bundle 二选一 + plugins。plugins 也必须清——pnpm 对
+  # 同名同版本 tarball 判 "Already up to date" 跳过重解包，内容更新（如新增
+  # exports 子路径）会残留旧包（实测 rc.5 升级时 cyber-tools 导出缺失）。
+  rm -rf "$PROFILE_PKGS/bundle" "$PROFILE_PKGS/bundle-redteam" "$PROFILE_PKGS/plugins"
   exec dsh plugin --profile cyber-sec install
 fi
 
