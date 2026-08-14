@@ -34,3 +34,4 @@ docs/
 
 # pnpm 私有 registry 凭据引用（${NPM_TOKEN} 由 pnpm 在 gitignored 文件里展开）
 plugins/.npmrc
+.venv/

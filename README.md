@@ -1,6 +1,6 @@
 # dsh-cyber-sec
 
-An authorized security-assessment profile for [DeepSeek Harness](https://github.com/deepseek-ai/dsh). It adds scoped network tools, a container-backed Bash provider, deterministic authorization and approval policy, durable SQLite/FTS evidence, security skills, and seven specialist subagents.
+An authorized security-assessment profile for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It adds scoped network tools, a container-backed Bash provider, deterministic authorization and approval policy, durable SQLite/FTS evidence, security skills, and seven specialist subagents.
 
 > Use this project only against targets covered by written authorization. The assessment profile enforces `authorization.json` at the tool boundary. The red-team profile has no mechanical scope guard and is only for an isolated range with no route to the host, gateway, cloud metadata, or the public network.
 

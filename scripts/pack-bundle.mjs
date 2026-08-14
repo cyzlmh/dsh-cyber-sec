@@ -147,7 +147,7 @@ writeFileSync(join(stageRedteam, 'cordis.patch.yml'), redteamPatch)
 // ——打包时即验证，不让坏产物进 tarball。schema 与 loader 必须来自同一 js-yaml
 // 实例：entryListSchema 由 plugin-include 用 dsh 源码的 js-yaml（4.x）构造，
 // 本地 js-yaml 5 实例会报内部结构不兼容——故二者都从 DSH_SOURCE 解析。
-const DSH_SOURCE = process.env.DSH_SOURCE ?? join(REPO, '..', 'test-cyzlmh')
+const DSH_SOURCE = process.env.DSH_SOURCE ?? join(REPO, '..', 'deepseek-harness')
 const requireFromRepo = createRequire(import.meta.url)
 let entryListSchema
 let dshYaml

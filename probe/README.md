@@ -11,7 +11,7 @@ These keyless TypeScript probes exercise the DSH capability seams used by the pr
 | `stage3-seam-probe.ts` | Evidence record/search/report, FTS, blackboard, top-level-only durable writes, session-seed recovery, late mounting, and JSONL rebuild |
 | `lifeline-seam-probe.ts` | Ephemeral-container cleanup when the host exits or receives `SIGKILL` |
 
-The probes resolve DSH libraries and types from the sibling `../test-cyzlmh` checkout by default. Set `DSH_SOURCE` to use another checkout. This is a development dependency and does not change the runtime compatibility documented in the root README. The stage2 and lifeline probes also require Docker and `cyberstrike-kali:latest`.
+The probes resolve DSH libraries and types from the sibling `../deepseek-harness` checkout by default. Set `DSH_SOURCE` to use another checkout. This is a development dependency and does not change the runtime compatibility documented in the root README. The stage2 and lifeline probes also require Docker and `cyberstrike-kali:latest`.
 
 ```sh
 pnpm run probe:authorization

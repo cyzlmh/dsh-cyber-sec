@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Development rules for `dsh-cyber-sec`, a pre-release project in `dsh-external`.
+Development rules for `dsh-cyber-sec`, a pre-release DeepSeek Harness profile project.
 
 ## Environment
 
-- The DSH source checkout defaults to the sibling `../test-cyzlmh`; override it with `DSH_SOURCE`. Probes run against that checkout through the package scripts.
+- The DSH source checkout defaults to the sibling `../deepseek-harness`; override it with `DSH_SOURCE`. Probes run against that checkout through the package scripts.
 - DSH credentials normally live in `$DSH_HOME/.env`. Never print or commit credentials.
 - DSH APIs are pre-release. After changing the tested DSH version, run the full release gate and update the compatibility statement in `README.md`.
 
