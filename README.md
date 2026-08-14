@@ -6,7 +6,7 @@ An authorized security-assessment profile for [DeepSeek Harness](https://github.
 
 ## Requirements
 
-- `@deepseek-ai/dsh@0.0.1-rc.5` on `PATH`. This version has been verified with packaged installation, headless execution, authorization, evidence recovery, and ephemeral-container cleanup. rc.1 remains the installation baseline; source snapshots are not supported as the product runtime.
+- `@deepseek-ai/dsh@0.1.0-rc.6` on `PATH`. This version has been verified with packaged installation, headless execution, authorization, typed-tool probes, evidence recording, and ephemeral-container cleanup. rc.1 remains the installation baseline; source snapshots are not supported as the product runtime.
 - DSH credentials configured through the normal DSH environment, such as `$DSH_HOME/.env`.
 - Docker and the `cyberstrike-kali:latest` image are recommended. Without them, the assessment profile starts with an `UNCONTAINED` warning and runs Bash on the host; the authorization guard and approval policy remain active.
 
